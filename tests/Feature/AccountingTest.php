@@ -1,0 +1,1498 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Invoice;
+use App\Models\ActivityLog;
+use App\Models\Item;
+use App\Models\Party;
+use App\Models\Stock;
+use App\Models\Treasury;
+use App\Models\User;
+use App\Models\Voucher;
+use App\Models\Warehouse;
+use App\Livewire\InvoiceEntry;
+use App\Livewire\DocumentViewer;
+use App\Livewire\VoucherEntry;
+use App\Services\InvoiceService;
+use App\Services\PartyLedger;
+use App\Services\ReportService;
+use App\Services\StockService;
+use App\Services\VoucherService;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+class AccountingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Warehouse $raw;
+    private Warehouse $trade;
+    private Treasury $main;
+    private Party $client;
+    private Party $supplier;
+    private Item $corn;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        $this->actingAs(User::first());
+        $this->raw = Warehouse::where('name', 'مخزن الخامات')->first();
+        $this->trade = Warehouse::where('is_trade', true)->first();
+        $this->main = Treasury::first();
+        $this->client = Party::where('code', '4')->first();
+        $this->supplier = Party::where('code', '1')->first();
+        $this->corn = Item::first();
+    }
+
+    private function inv(): InvoiceService
+    {
+        return app(InvoiceService::class);
+    }
+
+    private function line(float $q, float $p, ?Item $i = null): array
+    {
+        return ['item_id' => ($i ?? $this->corn)->id, 'qty' => $q, 'price' => $p, 'discount' => 0];
+    }
+
+    private function purchase(float $q, float $p, array $extra = []): Invoice
+    {
+        return $this->inv()->create($extra + ['type' => 'purchase', 'date' => '2026-10-01', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line($q, $p)]]);
+    }
+
+    private function sale(float $q, float $p, array $extra = []): Invoice
+    {
+        return $this->inv()->create($extra + ['type' => 'sale', 'date' => '2026-10-02', 'party_id' => $this->client->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line($q, $p)]]);
+    }
+
+    public function test_stock_goes_up_on_purchase_and_down_on_sale_and_back_on_cancel(): void
+    {
+        $this->purchase(1000, 10);
+        $this->assertEquals(1000, app(StockService::class)->qty($this->corn->id));
+        $s = $this->sale(300, 12);
+        $this->assertEquals(700, app(StockService::class)->qty($this->corn->id));
+        $this->inv()->cancel($s, 'خطأ');
+        $this->assertEquals(1000, app(StockService::class)->qty($this->corn->id));
+        $this->assertSame('cancelled', $s->fresh()->status);
+    }
+
+    public function test_new_item_is_added_to_selected_warehouse_and_inventory_balances_are_grouped(): void
+    {
+        $this->post(route('items.store'), [
+            'name' => 'صنف اختبار المخزن',
+            'category' => 'اختبار',
+            'unit' => 'كجم',
+            'min_qty' => 0,
+            'warehouse_id' => $this->raw->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $item = Item::where('name', 'صنف اختبار المخزن')->firstOrFail();
+        $this->assertDatabaseHas('stocks', [
+            'item_id' => $item->id,
+            'warehouse_id' => $this->raw->id,
+            'qty' => 0,
+        ]);
+
+        $otherWarehouse = Warehouse::create(['code' => '999', 'name' => 'مخزن إضافي']);
+        Stock::where('item_id', $item->id)->where('warehouse_id', $this->raw->id)->update(['qty' => 12]);
+        Stock::create(['item_id' => $item->id, 'warehouse_id' => $otherWarehouse->id, 'qty' => 3]);
+
+        $allWarehouses = collect(app(ReportService::class)->stockBalances());
+        $allItemStock = $allWarehouses->first(fn ($stock) => $stock->item_id === $item->id);
+        $this->assertNotNull($allItemStock);
+        $this->assertEquals(15, $allItemStock->qty);
+
+        $selectedWarehouse = collect(app(ReportService::class)->stockBalances($this->raw->id));
+        $selectedItemStock = $selectedWarehouse->first(fn ($stock) => $stock->item_id === $item->id);
+        $this->assertNotNull($selectedItemStock);
+        $this->assertEquals(12, $selectedItemStock->qty);
+
+        $this->get(route('items'))->assertOk()->assertSee('اختر المخزن');
+        $this->get(route('reports.show', ['key' => 'stock_balances', 'run' => 1, 'warehouse_id' => $this->raw->id]))
+            ->assertOk()
+            ->assertSee('الرصيد المتاح')
+            ->assertSee('صنف اختبار المخزن');
+    }
+
+    public function test_sale_beyond_stock_is_allowed_but_warns(): void
+    {
+        $w = $this->inv()->warnings(['type' => 'sale', 'date' => '2026-10-02', 'party_id' => $this->client->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line(50, 10)]]);
+        $this->assertNotEmpty(array_filter($w, fn ($m) => str_contains($m, 'لا توجد كمية متاحة كافية')));
+        $this->sale(50, 10); // لا يُمنع
+        $this->assertEquals(-50, app(StockService::class)->qty($this->corn->id));
+    }
+
+    public function test_editing_sale_warning_counts_its_existing_quantity_in_available_stock(): void
+    {
+        $this->purchase(3000, 10);
+        $sale = $this->sale(2000, 12);
+        $component = Livewire::test(InvoiceEntry::class, ['type' => 'sale']);
+
+        $payload = [
+            'type' => 'sale',
+            'date' => '2026-10-02',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'editing' => $sale->id,
+            'lines' => [$this->line(2000, 12)],
+        ];
+
+        $component->call('check', $payload)->assertReturned([]);
+
+        $payload['lines'] = [$this->line(3001, 12)];
+        $component->call('check', $payload)->assertReturned([
+            'لا توجد كمية متاحة كافية من «'.$this->corn->name.'» (المتاح 3,000 والمطلوب 3,001) — هل أنت متأكد؟',
+        ]);
+    }
+
+    public function test_zero_price_allowed_with_warning(): void
+    {
+        $w = $this->inv()->warnings(['type' => 'purchase', 'date' => '2026-10-02', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line(5, 0)]]);
+        $this->assertNotEmpty(array_filter($w, fn ($m) => str_contains($m, 'بدون سعر')));
+        $this->assertEquals(0, $this->purchase(5, 0)->total());
+    }
+
+    public function test_discount_larger_than_total_rejected(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->purchase(10, 10, ['discount' => 500]);
+    }
+
+    public function test_cash_sale_increases_treasury_with_explanatory_note_and_cancel_reverses(): void
+    {
+        $before = $this->main->balance();
+        $s = $this->sale(100, 12, ['payment_type' => 'cash', 'treasury_id' => $this->main->id]);
+        $this->assertEquals($before + 1200, $this->main->fresh()->balance());
+        $note = $this->main->transactions()->latest('id')->first()->note;
+        $this->assertStringContainsString('مبلغ من فاتورة بيع رقم '.$s->no, $note);
+        $this->inv()->cancel($s, 'إلغاء');
+        $this->assertEquals($before, $this->main->fresh()->balance());
+    }
+
+    public function test_partial_payment_leaves_remaining_on_account(): void
+    {
+        $s = $this->sale(100, 10, ['payment_type' => 'partial', 'treasury_id' => $this->main->id, 'paid_amount' => 400]);
+        $this->assertEquals(400, (float) $s->paid_amount);
+        $this->assertEquals(600, app(PartyLedger::class)->balance($this->client));
+    }
+
+    public function test_cash_purchase_blocked_when_treasury_cannot_cover(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->purchase(100000, 100, ['payment_type' => 'cash', 'treasury_id' => $this->main->id]); // 10,000,000 > رصيد الخزينة
+    }
+
+    public function test_edit_invoice_reapplies_stock_and_treasury(): void
+    {
+        $s = $this->sale(100, 10, ['payment_type' => 'cash', 'treasury_id' => $this->main->id]);
+        $before = $this->main->fresh()->balance();
+        $this->inv()->update($s, ['date' => '2026-10-02', 'party_id' => $this->client->id, 'warehouse_id' => $this->raw->id, 'payment_type' => 'cash', 'treasury_id' => $this->main->id, 'lines' => [$this->line(40, 10)]]);
+        $this->assertEquals(-40, app(StockService::class)->qty($this->corn->id));
+        $this->assertEquals($before - 1000 + 400, $this->main->fresh()->balance());
+        $this->assertDatabaseHas('activity_logs', ['loggable_id' => $s->id, 'action' => 'تعديل']);
+    }
+
+    public function test_invoice_show_displays_creator_and_latest_editor(): void
+    {
+        $creator = User::firstOrFail();
+        $invoice = $this->sale(2, 10);
+        $createdAt = $invoice->created_at->format('d/m/Y H:i');
+
+        $this->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('أضافها')
+            ->assertSee($creator->name)
+            ->assertSee('تاريخ الإضافة: '.$createdAt)
+            ->assertDontSee('عدلها');
+
+        $purchase = $this->purchase(2, 10);
+        $this->get(route('invoices.show', $purchase))
+            ->assertOk()
+            ->assertSee('أضافها')
+            ->assertDontSee('عدلها')
+            ->assertSee($creator->name);
+
+        $editor = User::create([
+            'name' => 'مستخدم عدّل الفاتورة',
+            'email' => 'invoice-editor@example.test',
+            'password' => 'password123',
+            'role' => 'admin',
+        ]);
+        $this->actingAs($editor);
+        $this->inv()->update($invoice, [
+            'type' => 'sale',
+            'date' => $invoice->date->toDateString(),
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'payment_type' => 'credit',
+            'lines' => [$this->line(2, 10)],
+        ]);
+        $editedAt = ActivityLog::where('loggable_type', $invoice->getMorphClass())
+            ->where('loggable_id', $invoice->id)
+            ->where('action', 'تعديل')
+            ->latest('id')
+            ->firstOrFail()
+            ->created_at
+            ->format('d/m/Y H:i');
+
+        $this->actingAs($creator)
+            ->get(route('invoices.show', $invoice))
+            ->assertOk()
+            ->assertSee('أضافها')
+            ->assertSee($creator->name)
+            ->assertSee('عدلها')
+            ->assertSee($editor->name)
+            ->assertSee('تاريخ آخر تعديل: '.$editedAt)
+            ->assertDontSee('لم يتم تعديل الفاتورة');
+    }
+
+    public function test_party_is_customer_and_supplier_in_one_ledger_and_voucher_settles(): void
+    {
+        $this->purchase(100, 10, ['party_id' => $this->client->id]); // اشترينا منه: له 1000
+        $this->sale(50, 12); // بعنا له: عليه 600
+        $ledger = app(PartyLedger::class);
+        $this->assertEquals(-400, $ledger->balance($this->client));
+        app(VoucherService::class)->create(['type' => 'payment', 'date' => '2026-10-03', 'party_id' => $this->client->id, 'treasury_id' => $this->main->id, 'amount' => 400, 'pay_method' => 'cash']);
+        $this->assertEquals(0, $ledger->balance($this->client));
+    }
+
+    public function test_party_balances_use_debit_and_credit_labels(): void
+    {
+        $this->sale(10, 10);
+        $this->purchase(10, 10);
+
+        $this->get('/parties')
+            ->assertOk()
+            ->assertSee('مدين')
+            ->assertSee('دائن')
+            ->assertSee('party-balance--debit', false)
+            ->assertSee('party-balance--credit', false)
+            ->assertDontSee('عليه');
+
+        $this->get(route('reports.show', [
+            'key' => 'party_statement',
+            'run' => 1,
+            'party_id' => $this->client->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))
+            ->assertOk()
+            ->assertSee('مدين')
+            ->assertSee('party-statement-total--debit', false)
+            ->assertSee('party-statement-total--credit', false)
+            ->assertDontSee('عليه');
+
+        $this->get(route('reports.show', [
+            'key' => 'party_statement',
+            'run' => 1,
+            'party_id' => $this->supplier->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))
+            ->assertOk()
+            ->assertSee('دائن');
+
+        $this->get(route('reports.show', ['key' => 'party_balances', 'run' => 1]))
+            ->assertOk()
+            ->assertSee('party-balance-total--debit', false)
+            ->assertSee('party-balance-total--credit', false);
+    }
+
+    public function test_cheque_affects_treasury_only_when_cleared(): void
+    {
+        $before = $this->main->balance();
+        $v = app(VoucherService::class)->create(['type' => 'receipt', 'date' => '2026-10-03', 'party_id' => $this->client->id, 'treasury_id' => $this->main->id, 'amount' => 700,
+            'pay_method' => 'check', 'cheque_no' => '123', 'cheque_due' => '2026-11-01', 'cheque_status' => 'pending']);
+        $this->assertEquals($before, $this->main->fresh()->balance());
+        app(VoucherService::class)->setChequeStatus($v, 'cleared');
+        $this->assertEquals($before + 700, $this->main->fresh()->balance());
+        app(VoucherService::class)->setChequeStatus($v->fresh(), 'rejected');
+        $this->assertEquals($before, $this->main->fresh()->balance());
+    }
+
+    public function test_trade_purchase_creates_linked_sale_and_keeps_balance_zero(): void
+    {
+        $p = $this->inv()->create(['type' => 'purchase', 'date' => '2026-10-05', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->trade->id,
+            'lines' => [$this->line(200, 10)], 'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(200, 12)]]]);
+        $sale = $p->children->first();
+        $this->assertNotNull($sale);
+        $this->assertSame('sale', $sale->type);
+        $this->assertEquals(2400, $sale->total());
+        $this->assertEquals($p->id, $sale->linked_invoice_id);
+        $this->assertEquals(0, app(StockService::class)->qty($this->corn->id, $this->trade->id));
+        // مدين العميل بقيمة البيع ودائن المورد بقيمة الشراء
+        $this->assertEquals(2400, app(PartyLedger::class)->balance($this->client));
+        $this->assertEquals(-2000, app(PartyLedger::class)->balance($this->supplier));
+
+        $this->inv()->cancel($p, 'إلغاء');
+        $this->assertSame('cancelled', $sale->fresh()->status);
+    }
+
+    public function test_farm_warehouse_uses_trade_purchase_behavior(): void
+    {
+        $farm = Warehouse::where('name', 'مخزن المزارع')->firstOrFail();
+        $this->assertTrue($farm->is_trade);
+
+        $purchase = $this->inv()->create([
+            'type' => 'purchase',
+            'date' => '2026-10-05',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $farm->id,
+            'lines' => [$this->line(200, 10)],
+            'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(200, 12)]],
+        ]);
+
+        $this->assertNotNull($purchase->children->first());
+        $this->assertEquals(0, app(StockService::class)->qty($this->corn->id, $farm->id));
+    }
+
+    public function test_warehouse_codes_have_the_requested_names_and_factory_feed_warehouse_is_removed(): void
+    {
+        foreach ([
+            '3' => 'مخزن النشاط التجاري',
+            '4' => 'مخزن المزارع',
+            '5' => 'مخزن قباري',
+            '6' => 'مخزن المصنع',
+        ] as $code => $name) {
+            $this->assertDatabaseHas('warehouses', ['code' => $code, 'name' => $name]);
+        }
+
+        $this->assertDatabaseMissing('warehouses', ['code' => '7']);
+    }
+
+    public function test_trade_edit_updates_linked_sale_and_warnings_detect_mismatch(): void
+    {
+        $p = $this->inv()->create(['type' => 'purchase', 'date' => '2026-10-05', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->trade->id,
+            'lines' => [$this->line(100, 10)], 'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(100, 11)]]]);
+        $w = $this->inv()->tradeIssues([$this->line(100, 10)], [$this->line(90, 8)]);
+        $this->assertCount(2, $w); // اختلاف كمية + سعر بيع أقل
+        $this->inv()->update($p, ['date' => '2026-10-05', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->trade->id,
+            'lines' => [$this->line(150, 10)], 'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(150, 13)]]]);
+        $this->assertEquals(1950, $p->fresh()->children->first()->total());
+    }
+
+    public function test_direct_sale_from_trade_warehouse_is_rejected(): void
+    {
+        $this->expectException(ValidationException::class);
+        $this->sale(10, 10, ['warehouse_id' => $this->trade->id]);
+    }
+
+    public function test_book_totals_between_two_numbers_and_missing_numbers(): void
+    {
+        $this->purchase(5000, 1);
+        $a = $this->sale(100, 1);
+        $this->sale(200, 1);
+        $c = $this->sale(300, 1);
+        $this->inv()->cancel($a, 'خطأ');
+        $r = app(ReportService::class)->bookTotals($this->raw->id, 1, 5);
+        $this->assertEquals(500, $r['rows'][0]['qty']);
+        $this->assertEquals([1, 4, 5], $r['missing']);
+        $this->assertEquals(2, $r['count']);
+    }
+
+    public function test_book_totals_page_renders_styled_filter_summary_and_results(): void
+    {
+        $this->purchase(100, 1);
+        $sale = $this->sale(2, 10);
+
+        $this->get(route('reports.show', [
+            'key' => 'book_totals',
+            'run' => 1,
+            'warehouse_id' => $this->raw->id,
+            'from_no' => $sale->no,
+            'to_no' => $sale->no,
+        ]))
+            ->assertOk()
+            ->assertSee('book-totals-filter', false)
+            ->assertSee('book-totals-preview-button', false)
+            ->assertSee('book-totals-summary', false)
+            ->assertSee('book-totals-results', false)
+            ->assertSee($this->corn->name)
+            ->assertSee('إجمالي الكميات لكل الأصناف');
+    }
+
+    public function test_item_card_and_party_statement_build(): void
+    {
+        $this->purchase(1000, 10);
+        $this->sale(100, 12, [
+            'payment_type' => 'cash',
+            'treasury_id' => $this->main->id,
+            'lines' => [['item_id' => $this->corn->id, 'qty' => 100, 'price' => 12, 'discount' => 50]],
+        ]);
+        $card = app(ReportService::class)->itemCard($this->corn, '2026-10-01', '2026-10-31');
+        $this->assertEquals(900, $card['close']);
+        $this->assertEquals(900, $card['available']);
+        $this->assertSame($this->supplier->name, $card['rows'][0]['seller']);
+        $this->assertNull($card['rows'][0]['buyer']);
+        $this->assertSame($this->supplier->name, $card['rows'][0]['party']);
+        $this->assertEquals(10, $card['rows'][0]['price']);
+        $this->assertEquals(10000, $card['rows'][0]['total']);
+        $this->assertSame($this->client->name, $card['rows'][1]['buyer']);
+        $this->assertSame($this->client->name, $card['rows'][1]['party']);
+        $this->assertEquals(12, $card['rows'][1]['price']);
+        $this->assertEquals(50, $card['rows'][1]['discount']);
+        $this->assertEquals(1200, $card['rows'][1]['total']);
+        $st = app(ReportService::class)->partyStatement($this->client, '2026-10-01', '2026-10-31');
+        $this->assertEquals(0.0, $st['end']); // بيع نقدي بالكامل
+        $d = app(ReportService::class)->itemDetail($this->corn, '2026-10-01', '2026-10-31');
+        $this->assertCount(2, $d['sections']);
+        $this->get(route('reports.show', ['key' => 'item_card', 'run' => 1, 'item_id' => $this->corn->id, 'from' => '2026-10-01', 'to' => '2026-10-31']))
+            ->assertOk()
+            ->assertSee('الرصيد المتاح الآن')
+            ->assertSee($this->supplier->name)
+            ->assertSee($this->client->name)
+            ->assertSee('item-card-ending', false)
+            ->assertSee('item-card-preview-button', false)
+            ->assertSee('item-report-search', false)
+            ->assertSee('<th class="n">الإجمالي</th>', false)
+            ->assertDontSee('<th class="n">الرصيد بعد الحركة</th>', false);
+    }
+
+    public function test_party_statement_bottom_shows_current_balance_not_period_total(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2026-12-12 12:00:00');
+        try {
+            $this->sale(10, 10);
+            $this->sale(5, 10, ['date' => '2026-11-02']);
+
+            $statement = app(ReportService::class)->partyStatement($this->client, '2026-10-01', '2026-10-31');
+            $this->assertEquals(100, $statement['end']);
+            $this->assertEquals(150, $statement['current']);
+
+            $this->get(route('reports.show', [
+                'key' => 'party_statement',
+                'run' => 1,
+                'party_id' => $this->client->id,
+                'from' => '2026-10-01',
+                'to' => '2026-10-31',
+            ]))
+                ->assertOk()
+                ->assertSee('الرصيد النهائي حتى الآن')
+                ->assertSee('150 مدين');
+        } finally {
+            \Illuminate\Support\Carbon::setTestNow();
+        }
+    }
+
+    public function test_dashboard_monthly_report_cards_open_searchable_item_report_pages(): void
+    {
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('class="stat-icon"', false)
+            ->assertSee('<svg', false)
+            ->assertSee('panel-heading-icon', false)
+            ->assertSee('مبيعات الشهر لصنف محدد')
+            ->assertSee(route('reports.sales-by-item'), false)
+            ->assertSee('مشتريات الشهر')
+            ->assertSee(route('reports.purchases-by-item'), false);
+
+        $this->get(route('reports.sales-by-item'))
+            ->assertOk()
+            ->assertSee('sales-item-selector-search', false)
+            ->assertSee('من تاريخ');
+
+        $this->get(route('reports.purchases-by-item'))
+            ->assertOk()
+            ->assertSee('purchases-item-selector-search', false)
+            ->assertSee('كل الأصناف')
+            ->assertDontSee('عرض كل الأصناف');
+    }
+
+    public function test_monthly_item_reports_filter_by_item_date_and_warehouse_and_net_returns_and_discounts(): void
+    {
+        $otherWarehouse = Warehouse::create(['code' => '990', 'name' => 'مخزن اختبار التقرير']);
+        $otherItem = Item::where('id', '!=', $this->corn->id)->firstOrFail();
+
+        $this->inv()->create([
+            'type' => 'sale',
+            'date' => '2026-10-10',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'discount' => 15,
+            'lines' => [
+                ['item_id' => $this->corn->id, 'qty' => 10, 'price' => 20, 'discount' => 5],
+                ['item_id' => $otherItem->id, 'qty' => 2, 'price' => 10, 'discount' => 0],
+            ],
+        ]);
+        $this->inv()->create([
+            'type' => 'sreturn',
+            'date' => '2026-10-12',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(2, 20)],
+        ]);
+        $this->inv()->create([
+            'type' => 'sale',
+            'date' => '2026-10-10',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $otherWarehouse->id,
+            'lines' => [$this->line(1, 100)],
+        ]);
+
+        $sales = app(ReportService::class)->itemInvoicesReport(
+            'sales',
+            '2026-10-01',
+            '2026-10-31',
+            $this->corn->id,
+            $this->raw->id
+        );
+        $this->assertSame(2, $sales['invoice_count']);
+        $this->assertSame(8.0, $sales['net_quantity']);
+        $this->assertSame(181.4, $sales['normal_total']);
+        $this->assertSame(40.0, $sales['return_total']);
+        $this->assertSame(141.4, $sales['net_total']);
+
+        $this->purchase(5, 10, [
+            'date' => '2026-10-13',
+            'discount' => 5,
+            'lines' => [['item_id' => $this->corn->id, 'qty' => 5, 'price' => 10, 'discount' => 5]],
+        ]);
+        $this->inv()->create([
+            'type' => 'preturn',
+            'date' => '2026-10-14',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(1, 10)],
+        ]);
+        $this->purchase(2, 15, [
+            'date' => '2026-10-15',
+            'lines' => [$this->line(2, 15, $otherItem)],
+        ]);
+
+        $purchases = app(ReportService::class)->itemInvoicesReport(
+            'purchases',
+            '2026-10-01',
+            '2026-10-31',
+            null,
+            $this->raw->id
+        );
+        $this->assertSame(3, $purchases['invoice_count']);
+        $this->assertSame(60.0, $purchases['net_total']);
+
+        $this->get(route('reports.sales-by-item', [
+            'run' => 1,
+            'item_id' => $this->corn->id,
+            'warehouse_id' => $this->raw->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))->assertOk()->assertSee('141.40')->assertSee('مردود مبيعات');
+
+        $this->get(route('reports.purchases-by-item', [
+            'run' => 1,
+            'warehouse_id' => $this->raw->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))->assertOk()->assertSee('كل الأصناف')->assertSee('60.00');
+    }
+
+    public function test_item_card_groups_invoice_types_in_requested_order_and_keeps_date_balances(): void
+    {
+        $this->purchase(1000, 10);
+        $this->inv()->create([
+            'type' => 'sale',
+            'date' => '2026-10-04',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(100, 12)],
+        ]);
+        $this->inv()->create([
+            'type' => 'sreturn',
+            'date' => '2026-10-02',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(20, 12)],
+        ]);
+        $this->inv()->create([
+            'type' => 'preturn',
+            'date' => '2026-10-03',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(10, 10)],
+        ]);
+
+        $card = app(ReportService::class)->itemCard($this->corn, '2026-10-01', '2026-10-31');
+
+        $this->assertSame([
+            'فواتير المشتريات',
+            'فواتير المبيعات',
+            'مردود مبيعات',
+            'مردود مشتريات',
+        ], array_column($card['rows'], 'section'));
+        $this->assertSame([1000.0, 910.0, 1020.0, 1010.0], array_column($card['rows'], 'bal'));
+        $this->assertSame(910.0, $card['close']);
+        $details = app(ReportService::class)->itemDetail($this->corn, '2026-10-01', '2026-10-31');
+        $this->assertSame(['purchase', 'sale', 'sreturn', 'preturn'], array_column($details['sections'], 'type'));
+    }
+
+    public function test_transfer_moves_money_between_treasuries(): void
+    {
+        $a = $this->main;
+        $b = Treasury::where('code', '3')->first();
+        $ba = $a->balance();
+        $bb = $b->balance();
+        app(\App\Services\TransferService::class)->create(['date' => '2026-10-04', 'from_treasury_id' => $a->id, 'to_treasury_id' => $b->id, 'amount' => 5000]);
+        $this->assertEquals($ba - 5000, $a->fresh()->balance());
+        $this->assertEquals($bb + 5000, $b->fresh()->balance());
+    }
+
+    public function test_transfers_page_and_sidebar_link_are_removed_without_deleting_transfer_data(): void
+    {
+        $destination = Treasury::where('code', '3')->firstOrFail();
+        $transfer = app(\App\Services\TransferService::class)->create([
+            'date' => '2026-12-11',
+            'from_treasury_id' => $this->main->id,
+            'to_treasury_id' => $destination->id,
+            'amount' => 25,
+        ]);
+
+        $this->get('/transfers')->assertStatus(405);
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee('>التحويلات</a>', false);
+        $this->assertDatabaseHas('transfers', [
+            'id' => $transfer->id,
+            'status' => 'posted',
+            'amount' => 25,
+        ]);
+    }
+
+    public function test_pages_render(): void
+    {
+        $this->purchase(1000, 10);
+        $s = $this->sale(10, 10);
+        foreach (['/', '/parties', '/items', '/warehouses', '/treasuries', '/vouchers/receipt', '/vouchers/payment', '/users',
+            '/invoices/list/sales', '/invoices/list/purchases', '/invoices/new/sale', '/invoices/new/purchase', '/invoices/new/scredit', '/invoices/'.$s->id, '/invoices/'.$s->id.'/edit', '/reports',
+            '/reports/party_statement?run=1&party_id='.$this->client->id, '/reports/party_balances?run=1', '/reports/item_card?run=1&item_id='.$this->corn->id,
+            '/reports/item_detail?run=1&item_id='.$this->corn->id, '/reports/stock_balances?run=1', '/reports/book_totals?run=1&from_no=1&to_no=25&warehouse_id='.$this->raw->id,
+            '/reports/sales?run=1', '/reports/treasury_statement?run=1&treasury_id='.$this->main->id, '/reports/modified_invoices?run=1'] as $url) {
+            $this->get($url)->assertOk();
+        }
+    }
+
+    public function test_treasury_create_button_has_clear_styled_action(): void
+    {
+        $this->get(route('treasuries'))
+            ->assertOk()
+            ->assertSee('treasury-create-button', false)
+            ->assertSee('إضافة خزينة جديدة');
+    }
+
+    public function test_treasury_statement_preview_button_has_dedicated_style(): void
+    {
+        $this->get(route('reports.show', [
+            'key' => 'treasury_statement',
+            'run' => 1,
+            'treasury_id' => $this->main->id,
+        ]))
+            ->assertOk()
+            ->assertSee('treasury-statement-preview-button', false)
+            ->assertSee('معاينة');
+    }
+
+    public function test_warehouse_create_button_has_clear_styled_action(): void
+    {
+        $this->get(route('warehouses'))
+            ->assertOk()
+            ->assertSee('warehouse-create-button', false)
+            ->assertSee('إضافة مخزن جديد');
+    }
+
+    public function test_sales_and_purchases_menus_link_to_returns_listings(): void
+    {
+        $purchaseReturn = $this->inv()->create([
+            'type' => 'preturn',
+            'date' => '2026-12-04',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(1, 10)],
+        ]);
+        $salesReturn = $this->inv()->create([
+            'type' => 'sreturn',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(1, 10)],
+        ]);
+
+        $dashboard = $this->get(route('dashboard'))->assertOk();
+        $dashboardHtml = $dashboard->getContent();
+        preg_match('/<details data-sidebar-dropdown="purchases".*?<\/details>/s', $dashboardHtml, $purchasesMenu);
+        preg_match('/<details data-sidebar-dropdown="sales".*?<\/details>/s', $dashboardHtml, $salesMenu);
+
+        $this->assertCount(1, $purchasesMenu);
+        $this->assertCount(1, $salesMenu);
+        $this->assertStringContainsString('عرض مردود مشتريات', $purchasesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'purchases').'?type=preturn', $purchasesMenu[0]);
+        $this->assertStringContainsString('عرض فواتير المشتريات غير المسعرة', $purchasesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'purchases').'?type=purchase&amp;unpriced=1', $purchasesMenu[0]);
+        $this->assertLessThan(
+            strpos($purchasesMenu[0], 'عرض فواتير المشتريات غير المسعرة'),
+            strpos($purchasesMenu[0], 'عرض مردود مشتريات')
+        );
+        $this->assertStringNotContainsString('عرض الفواتير المعدّلة', $purchasesMenu[0]);
+        $this->assertStringContainsString('عرض إشعار خصم المشتريات', $purchasesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'purchases').'?type=pdebit', $purchasesMenu[0]);
+        $this->assertLessThan(
+            strpos($purchasesMenu[0], 'عرض إشعار خصم المشتريات'),
+            strpos($purchasesMenu[0], 'إشعار خصم على المشتريات')
+        );
+        $this->assertLessThan(
+            strpos($purchasesMenu[0], 'عرض فواتير المشتريات'),
+            strpos($purchasesMenu[0], 'إضافة فاتورة مشتريات')
+        );
+        $this->assertStringContainsString('عرض مردود مبيعات', $salesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'sales').'?type=sreturn', $salesMenu[0]);
+        $this->assertStringContainsString('عرض فواتير المبيعات غير المسعرة', $salesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'sales').'?type=sale&amp;unpriced=1', $salesMenu[0]);
+        $this->assertLessThan(
+            strpos($salesMenu[0], 'عرض فواتير المبيعات غير المسعرة'),
+            strpos($salesMenu[0], 'عرض مردود مبيعات')
+        );
+        $this->assertStringNotContainsString('عرض الفواتير المعدّلة', $salesMenu[0]);
+        $this->assertStringContainsString('عرض إشعار خصم المبيعات', $salesMenu[0]);
+        $this->assertStringContainsString(route('invoices.index', 'sales').'?type=scredit', $salesMenu[0]);
+        $this->assertLessThan(
+            strpos($salesMenu[0], 'عرض إشعار خصم المبيعات'),
+            strpos($salesMenu[0], 'إشعار خصم على المبيعات')
+        );
+        $this->assertLessThan(
+            strpos($salesMenu[0], 'عرض فواتير المبيعات'),
+            strpos($salesMenu[0], 'إضافة فاتورة مبيعات')
+        );
+
+        $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'preturn']))
+            ->assertOk()
+            ->assertSee('مردود مشتريات')
+            ->assertSee((string) $purchaseReturn->no);
+
+        $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'pdebit']))
+            ->assertOk()
+            ->assertSee('إشعارات الخصم على المشتريات');
+
+        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'sreturn']))
+            ->assertOk()
+            ->assertSee('مردود مبيعات')
+            ->assertSee((string) $salesReturn->no);
+
+        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'scredit']))
+            ->assertOk()
+            ->assertSee('إشعارات الخصم على المبيعات');
+    }
+
+    public function test_invoice_and_party_lists_paginate_and_preserve_search_filters(): void
+    {
+        for ($number = 1; $number <= 30; $number++) {
+            Invoice::create([
+                'type' => 'sale',
+                'no' => 10000 + $number,
+                'date' => '2026-10-01',
+                'party_id' => $this->client->id,
+                'warehouse_id' => $this->raw->id,
+                'payment_type' => 'credit',
+                'status' => 'posted',
+            ]);
+
+            Party::create([
+                'code' => (string) (80000 + $number),
+                'name' => 'طرف ترقيم '.$number,
+                'opening_balance' => 0,
+            ]);
+        }
+
+        $invoiceFilters = ['side' => 'sales', 'type' => 'sale', 'q' => $this->client->code];
+        $this->get(route('invoices.index', $invoiceFilters))
+            ->assertOk()
+            ->assertSee('10030')
+            ->assertDontSee('10005')
+            ->assertSee('صفحة 1 من 2');
+
+        $this->get(route('invoices.index', $invoiceFilters + ['page' => 2]))
+            ->assertOk()
+            ->assertSee('10005')
+            ->assertDontSee('10030')
+            ->assertSee('value="'.$this->client->code.'"', false)
+            ->assertSee('صفحة 2 من 2');
+
+        $partyFilters = ['q' => 'طرف ترقيم'];
+        $this->get(route('parties', $partyFilters))
+            ->assertOk()
+            ->assertSee('طرف ترقيم 25')
+            ->assertDontSee('طرف ترقيم 26')
+            ->assertSee('صفحة 1 من 2');
+
+        $this->get(route('parties', $partyFilters + ['page' => 2]))
+            ->assertOk()
+            ->assertSee('طرف ترقيم 30')
+            ->assertDontSee('طرف ترقيم 25')
+            ->assertSee('value="طرف ترقيم"', false)
+            ->assertSee('صفحة 2 من 2');
+    }
+
+    public function test_unpriced_purchase_and_sales_invoice_lists_only_show_posted_invoices_with_zero_price_lines(): void
+    {
+        $unpricedSale = $this->sale(2, 0);
+        $pricedSale = $this->sale(2, 10);
+        $unpricedPurchase = $this->purchase(2, 0);
+        $pricedPurchase = $this->purchase(2, 10);
+
+        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'sale', 'unpriced' => 1]))
+            ->assertOk()
+            ->assertSee('فواتير المبيعات غير المسعرة')
+            ->assertSee('<td>'.$unpricedSale->no.'</td>', false)
+            ->assertDontSee('<td>'.$pricedSale->no.'</td>', false);
+
+        $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'purchase', 'unpriced' => 1]))
+            ->assertOk()
+            ->assertSee('فواتير المشتريات غير المسعرة')
+            ->assertSee('<td>'.$unpricedPurchase->no.'</td>', false)
+            ->assertDontSee('<td>'.$pricedPurchase->no.'</td>', false);
+    }
+
+    public function test_receipt_and_payment_forms_have_searchable_party_selection(): void
+    {
+        foreach ([
+            '/vouchers/receipt' => 'قبض من عميل أو مورد',
+            '/vouchers/payment' => 'صرف لمورد أو عميل',
+        ] as $url => $partyLabel) {
+            $this->get($url)
+                ->assertOk()
+                ->assertSee('role="combobox"', false)
+                ->assertSee('name="party_id"', false)
+                ->assertSee('ابحث باسم العميل أو المورد أو الكود')
+                ->assertSee($partyLabel);
+        }
+    }
+
+    public function test_receipt_and_payment_expense_forms_use_configured_category_dropdowns(): void
+    {
+        $this->get('/vouchers/receipt?mode=expense')
+            ->assertOk()
+            ->assertSee('تصنيف الإيراد')
+            ->assertSee('إيرادات أخرى')
+            ->assertSee('حفظ المستند');
+
+        $this->get('/vouchers/payment?mode=expense')
+            ->assertOk()
+            ->assertSee('بند المصروف')
+            ->assertSee('مرتبات وأجور')
+            ->assertSee('حفظ المستند');
+    }
+
+    public function test_voucher_kind_buttons_and_save_button_use_livewire(): void
+    {
+        $this->get('/vouchers/receipt?mode=party')
+            ->assertOk()
+            ->assertSeeLivewire(VoucherEntry::class)
+            ->assertSee('قبض من عميل أو مورد')
+            ->assertSee('حفظ المستند');
+
+        $this->get('/vouchers/receipt?mode=expense')
+            ->assertOk()
+            ->assertSeeLivewire(VoucherEntry::class)
+            ->assertSee('تصنيف الإيراد');
+    }
+
+    public function test_receipt_page_has_no_duplicate_voucher_list(): void
+    {
+        $this->get('/vouchers/receipt?mode=party')
+            ->assertOk()
+            ->assertSee('السندات المسجَّلة في هذه الجلسة')
+            ->assertDontSee('voucher-list-toolbar', false)
+            ->assertSee('aria-autocomplete="list"', false)
+            ->assertSee('party-picker voucher-picker-single', false)
+            ->assertSee('treasury-dropdown-trigger', false);
+    }
+
+    public function test_receipt_livewire_entry_saves_and_opens_session_preview(): void
+    {
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('partySearch', $this->client->name)
+            ->call('selectParty', $this->client->id)
+            ->set('treasurySearch', $this->main->name)
+            ->call('selectTreasury', $this->main->id)
+            ->set('date', '2026-12-04')
+            ->set('amount', '250')
+            ->set('payMethod', 'cash')
+            ->set('description', 'قبض تجريبي')
+            ->call('store')
+            ->assertHasNoErrors()
+            ->assertDispatched('focus-voucher-party');
+
+        $voucher = Voucher::where('description', 'قبض تجريبي')->firstOrFail();
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->assertSee('window.getSelection()?.toString()', false)
+            ->assertSee('$wire.openVoucher(', false)
+            ->assertDontSee('wire:click="openVoucher(', false)
+            ->call('openVoucher', $voucher->id)
+            ->assertSet('currentVoucher.id', $voucher->id)
+            ->assertSee($voucher->title())
+            ->call('closeVoucher')
+            ->assertSet('currentVoucher', null);
+    }
+
+    public function test_session_voucher_preview_has_edit_button_and_loads_edit_form(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 250,
+            'pay_method' => 'cash',
+            'description' => 'سند قابل للتعديل',
+        ]);
+        session(['sess.voucher.receipt' => [$voucher->id]]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('openVoucher', $voucher->id)
+            ->assertSee('تعديل')
+            ->call('editVoucher', $voucher->id)
+            ->assertSet('currentVoucher', null)
+            ->assertSet('editingVoucherId', $voucher->id)
+            ->assertSet('amount', '250.00')
+            ->assertSee('حفظ التعديلات');
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party', 'showAll' => true])
+            ->call('openVoucher', $voucher->id)
+            ->assertSee('تعديل السند')
+            ->call('editVoucher', $voucher->id)
+            ->assertRedirect(route('vouchers.index', [
+                'type' => 'receipt',
+                'mode' => 'party',
+                'edit' => $voucher->id,
+            ]));
+
+        Livewire::test(VoucherEntry::class, [
+            'type' => 'receipt',
+            'mode' => 'party',
+            'editId' => $voucher->id,
+        ])
+            ->assertSet('editingVoucherId', $voucher->id)
+            ->assertSet('amount', '250.00')
+            ->assertSee('حفظ التعديلات');
+
+        $this->get(route('vouchers.index', [
+            'type' => 'receipt',
+            'mode' => 'party',
+            'edit' => $voucher->id,
+        ]))
+            ->assertOk()
+            ->assertSeeLivewire(VoucherEntry::class)
+            ->assertSee('حفظ التعديلات');
+    }
+
+    public function test_editing_voucher_prompts_before_changing_party(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 250,
+            'pay_method' => 'cash',
+            'description' => 'سند تغيير الطرف',
+        ]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('editVoucher', $voucher->id)
+            ->assertSet('previousPartyId', (string) $this->client->id)
+            ->call('setKind', 'expense')
+            ->assertSet('previousPartyId', (string) $this->client->id)
+            ->call('setKind', 'party')
+            ->assertSet('partyId', (string) $this->client->id)
+            ->set('partySearch', $this->supplier->name)
+            ->assertSet('previousPartyId', (string) $this->client->id)
+            ->assertSet('partyId', '')
+            ->call('selectParty', $this->supplier->id)
+            ->assertSet('showPartyChangeConfirmation', true)
+            ->assertSet('partyId', (string) $this->client->id)
+            ->assertSee('هل تريد تغيير الطرف المرتبط بهذا السند؟')
+            ->call('cancelPartyChange')
+            ->assertSet('showPartyChangeConfirmation', false)
+            ->assertSet('partyId', (string) $this->client->id)
+            ->assertSet('partySearch', $this->client->label())
+            ->set('partySearch', $this->supplier->name)
+            ->call('selectParty', $this->supplier->id)
+            ->call('confirmPartyChange')
+            ->assertSet('showPartyChangeConfirmation', false)
+            ->assertSet('partyId', (string) $this->supplier->id);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('partySearch', $this->supplier->name)
+            ->call('selectParty', $this->supplier->id)
+            ->assertSet('showPartyChangeConfirmation', false)
+            ->assertSet('partyId', (string) $this->supplier->id)
+            ->assertDontSee('هل تريد تغيير الطرف المرتبط بهذا السند؟');
+    }
+
+    public function test_invoice_edit_form_has_party_change_confirmation(): void
+    {
+        $invoice = $this->sale(2, 10);
+
+        $this->get(route('invoices.edit', $invoice))
+            ->assertOk()
+            ->assertSee('هل تريد تغيير الطرف المرتبط بهذه الفاتورة؟', false)
+            ->assertSee('confirmedPartyId: Number(c.partyId || 0)', false);
+    }
+
+    public function test_voucher_preview_shows_creator_and_latest_editor(): void
+    {
+        $creator = User::firstOrFail();
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 250,
+            'pay_method' => 'cash',
+        ]);
+        session(['sess.voucher.receipt' => [$voucher->id]]);
+        $createdAt = $voucher->created_at->format('d/m/Y H:i');
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('openVoucher', $voucher->id)
+            ->assertSee('بيانات الإضافة والتعديل')
+            ->assertSee('أضيف بواسطة')
+            ->assertSee($creator->name)
+            ->assertSee('تاريخ الإضافة: '.$createdAt)
+            ->assertSee('لم يتم تعديل السند');
+
+        $editor = User::create([
+            'name' => 'مستخدم عدّل السند',
+            'email' => 'voucher-editor@example.test',
+            'password' => 'password123',
+            'role' => 'admin',
+        ]);
+        $this->actingAs($editor);
+        app(VoucherService::class)->update($voucher, [
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 300,
+            'pay_method' => 'cash',
+        ]);
+        $editedAt = ActivityLog::where('loggable_type', $voucher->getMorphClass())
+            ->where('loggable_id', $voucher->id)
+            ->where('action', 'تعديل')
+            ->latest('id')
+            ->firstOrFail()
+            ->created_at
+            ->format('d/m/Y H:i');
+
+        $this->actingAs($creator);
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('openVoucher', $voucher->id)
+            ->assertSee('أضيف بواسطة')
+            ->assertSee($creator->name)
+            ->assertSee('آخر تعديل بواسطة')
+            ->assertSee($editor->name)
+            ->assertSee('تاريخ آخر تعديل: '.$editedAt)
+            ->assertDontSee('لم يتم تعديل السند');
+    }
+
+    public function test_session_voucher_preview_supports_arrow_key_navigation(): void
+    {
+        $first = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 100,
+            'pay_method' => 'cash',
+        ]);
+        $second = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 200,
+            'pay_method' => 'cash',
+        ]);
+        session(['sess.voucher.receipt' => [$first->id, $second->id]]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('openVoucher', $first->id)
+            ->assertSee('wire:keydown.up.window.prevent="previousVoucher"', false)
+            ->assertSee('wire:keydown.down.window.prevent="nextVoucher"', false)
+            ->call('nextVoucher')
+            ->assertSet('currentVoucher.id', $second->id)
+            ->call('previousVoucher')
+            ->assertSet('currentVoucher.id', $first->id);
+    }
+
+    public function test_viewer_arrow_navigation_follows_descending_invoice_and_voucher_lists(): void
+    {
+        $olderInvoice = $this->sale(10, 10, ['date' => '2026-10-01']);
+        $newerInvoice = $this->sale(20, 12, ['date' => '2026-10-05']);
+
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'invoice', $newerInvoice->id)
+            ->call('nextDocument')
+            ->assertSet('document.id', $olderInvoice->id)
+            ->call('previousDocument')
+            ->assertSet('document.id', $newerInvoice->id);
+
+        $olderVoucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-10-01',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 100,
+            'pay_method' => 'cash',
+        ]);
+        $newerVoucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-10-05',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 200,
+            'pay_method' => 'cash',
+        ]);
+
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'voucher', $newerVoucher->id)
+            ->call('nextDocument')
+            ->assertSet('document.id', $olderVoucher->id)
+            ->call('previousDocument')
+            ->assertSet('document.id', $newerVoucher->id);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party', 'showAll' => true])
+            ->call('openVoucher', $newerVoucher->id)
+            ->call('nextVoucher')
+            ->assertSet('currentVoucher.id', $olderVoucher->id)
+            ->call('previousVoucher')
+            ->assertSet('currentVoucher.id', $newerVoucher->id);
+    }
+
+    public function test_payment_expense_voucher_does_not_require_description(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'payment',
+            'date' => '2026-12-04',
+            'category' => Voucher::PAYMENT_CATEGORIES[0],
+            'treasury_id' => $this->main->id,
+            'amount' => 10,
+            'pay_method' => 'cash',
+            'description' => '',
+        ]);
+
+        $this->assertSame('', $voucher->description);
+    }
+
+    public function test_sidebar_voucher_listing_loads_twenty_then_more_on_demand(): void
+    {
+        foreach (range(1, 22) as $number) {
+            Voucher::create([
+                'type' => 'receipt',
+                'no' => 700 + $number,
+                'date' => '2026-12-04',
+                'category' => 'تصنيف اختبار '.$number,
+                'treasury_id' => $this->main->id,
+                'amount' => 10,
+                'pay_method' => 'cash',
+                'status' => 'posted',
+            ]);
+        }
+
+        $this->get('/vouchers/receipt?mode=expense&view=1')
+            ->assertOk()
+            ->assertSeeLivewire(VoucherEntry::class)
+            ->assertSee('عرض سندات القبض');
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'expense', 'showAll' => true])
+            ->assertDontSee('ابحث برقم السند أو الطرف أو الخزينة أو البيان')
+            ->assertSee('عرض 20 من 22 سند')
+            ->assertSee('تصنيف اختبار 22')
+            ->assertDontSee('تصنيف اختبار 1</td>')
+            ->call('loadMore')
+            ->assertSee('عرض 22 من 22 سند')
+            ->assertSee('تصنيف اختبار 1');
+    }
+
+    public function test_treasury_picker_opens_as_dropdown_and_filters_by_name_or_code(): void
+    {
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->assertSee('treasury-dropdown-trigger', false)
+            ->assertSee('اختر الخزينة')
+            ->set('treasuryResultsOpen', true)
+            ->assertSee($this->main->name)
+            ->set('treasurySearch', $this->main->code)
+            ->assertSee($this->main->name)
+            ->assertSee($this->main->code)
+            ->call('selectTreasury', $this->main->id)
+            ->assertSet('treasuryId', (string) $this->main->id)
+            ->assertSet('selectedTreasuryLabel', $this->main->code.' — '.$this->main->name)
+            ->assertSet('treasuryResultsOpen', false)
+            ->assertSee($this->main->name);
+    }
+
+    public function test_voucher_party_enter_selects_first_match_and_treasury_arrows_navigate_options(): void
+    {
+        $treasuries = Treasury::where('active', true)
+            ->orderByRaw('CAST(code AS UNSIGNED)')
+            ->limit(20)
+            ->get();
+        $firstTreasury = $treasuries->firstOrFail();
+        $secondTreasury = $treasuries->get(1);
+        $this->assertNotNull($secondTreasury);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->assertSee('wire:keydown.enter.prevent="selectFirstParty"', false)
+            ->assertSee('wire:keydown.down.prevent="moveTreasurySelection(1)"', false)
+            ->set('partySearch', $this->client->name)
+            ->call('selectFirstParty')
+            ->assertSet('partyId', (string) $this->client->id)
+            ->assertSet('partyResultsOpen', false)
+            ->call('moveTreasurySelection', 1)
+            ->assertSet('treasuryResultsOpen', true)
+            ->assertSet('activeTreasuryIndex', 0)
+            ->call('moveTreasurySelection', 1)
+            ->assertSet('activeTreasuryIndex', 1)
+            ->call('moveTreasurySelection', -1)
+            ->assertSet('activeTreasuryIndex', 0)
+            ->call('selectActiveTreasury')
+            ->assertSet('treasuryId', (string) $firstTreasury->id)
+            ->assertSet('treasuryResultsOpen', false);
+    }
+
+    public function test_invoice_list_invoice_and_party_statement_download_as_pdf(): void
+    {
+        $invoice = $this->purchase(10, 10);
+
+        $invoicePdf = $this->get(route('invoices.pdf', $invoice));
+        $invoicePdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $invoicePdf->getContent());
+
+        $listPdf = $this->get(route('invoices.export-list', ['side' => 'purchases', 'type' => 'purchase']));
+        $listPdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $listPdf->getContent());
+
+        $statementPdf = $this->get(route('reports.party-statement.pdf', [
+            'party_id' => $this->supplier->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]));
+        $statementPdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $statementPdf->getContent());
+
+        $itemCardPdf = $this->get(route('reports.item-card.pdf', [
+            'item_id' => $this->corn->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]));
+        $itemCardPdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF-', $itemCardPdf->getContent());
+    }
+
+    public function test_invoice_livewire_viewer_navigates_session_invoices(): void
+    {
+        $first = $this->sale(10, 10);
+        $second = $this->sale(20, 12);
+        $this->withSession(['sess.sale' => [$first->id, $second->id]]);
+
+        Livewire::test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('viewInvoice', $first->id)
+            ->assertSet('currentInvoice.id', $first->id)
+            ->assertSee($first->title())
+            ->assertSee('تعديل الفاتورة')
+            ->call('nextInvoice')
+            ->assertSet('currentInvoice.id', $second->id)
+            ->call('previousInvoice')
+            ->assertSet('currentInvoice.id', $first->id)
+            ->call('closeInvoice')
+            ->assertSet('currentInvoice', null);
+    }
+
+    public function test_purchase_and_sales_invoice_forms_use_distinct_theme_classes(): void
+    {
+        $this->get('/invoices/new/sale')
+            ->assertOk()
+            ->assertSee('invoice-page-heading--sales', false)
+            ->assertSee('invoice-form--sales', false)
+            ->assertSee('invoice-save-button--sales', false);
+
+        $this->get('/invoices/new/purchase')
+            ->assertOk()
+            ->assertSee('invoice-page-heading--purchases', false)
+            ->assertSee('invoice-form--purchases', false)
+            ->assertSee('invoice-save-button--purchases', false);
+    }
+
+    public function test_invoice_list_viewer_displays_creator_and_latest_editor(): void
+    {
+        $creator = User::firstOrFail();
+        $invoice = $this->purchase(2, 10);
+        $createdAt = $invoice->created_at->format('d/m/Y H:i');
+
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'invoice', $invoice->id)
+            ->assertSet('document.side', 'purchases')
+            ->assertSet('document.creator', $creator->name)
+            ->assertSet('document.createdAt', $createdAt)
+            ->assertSee('invoice-viewer--purchases', false)
+            ->assertSee('أضافها')
+            ->assertSee('تاريخ الإضافة: '.$createdAt)
+            ->assertDontSee('عدلها');
+
+        $editor = User::create([
+            'name' => 'مستخدم عدّل الفاتورة في النافذة',
+            'email' => 'invoice-modal-editor@example.test',
+            'password' => 'password123',
+            'role' => 'admin',
+        ]);
+        $this->actingAs($editor);
+        $this->inv()->update($invoice, [
+            'date' => $invoice->date->toDateString(),
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->raw->id,
+            'payment_type' => 'credit',
+            'lines' => [$this->line(2, 10)],
+        ]);
+        $editedAt = ActivityLog::where('loggable_type', $invoice->getMorphClass())
+            ->where('loggable_id', $invoice->id)
+            ->where('action', 'تعديل')
+            ->latest('id')
+            ->firstOrFail()
+            ->created_at
+            ->format('d/m/Y H:i');
+
+        $this->actingAs($creator);
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'invoice', $invoice->id)
+            ->assertSet('document.editor', $editor->name)
+            ->assertSet('document.editedAt', $editedAt)
+            ->assertSee('أضافها')
+            ->assertSee('عدلها')
+            ->assertSee($editor->name)
+            ->assertSee('تاريخ آخر تعديل: '.$editedAt)
+            ->assertSee('تاريخ الإضافة: '.$createdAt);
+    }
+
+    public function test_invoice_session_list_can_be_cleared(): void
+    {
+        $invoice = $this->sale(10, 10);
+        $this->withSession(['sess.sale' => [$invoice->id]]);
+
+        $this->get('/invoices/new/sale')
+            ->assertOk()
+            ->assertSee('مسح القائمة');
+
+        Livewire::test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('clearRecent');
+
+        $this->assertSame([], session('sess.sale', []));
+    }
+
+    public function test_invoice_list_is_ordered_by_descending_invoice_number(): void
+    {
+        $first = $this->sale(10, 10, ['date' => '2026-10-05']);
+        $second = $this->sale(20, 12, ['date' => '2026-10-01']);
+
+        $this->get('/invoices/list/sales?type=sale')
+            ->assertOk()
+            ->assertSeeInOrder(['<td>'.$second->no.'</td>', '<td>'.$first->no.'</td>'], false);
+    }
+
+    public function test_receipt_and_payment_vouchers_are_ordered_by_number_in_session(): void
+    {
+        $firstReceipt = app(VoucherService::class)->create([
+            'type' => 'receipt', 'date' => '2026-10-03', 'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id, 'amount' => 100, 'pay_method' => 'cash',
+        ]);
+        $secondReceipt = app(VoucherService::class)->create([
+            'type' => 'receipt', 'date' => '2026-10-03', 'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id, 'amount' => 200, 'pay_method' => 'cash',
+        ]);
+        $firstPayment = app(VoucherService::class)->create([
+            'type' => 'payment', 'date' => '2026-10-03', 'party_id' => $this->supplier->id,
+            'treasury_id' => $this->main->id, 'amount' => 100, 'pay_method' => 'cash',
+        ]);
+        $secondPayment = app(VoucherService::class)->create([
+            'type' => 'payment', 'date' => '2026-10-03', 'party_id' => $this->supplier->id,
+            'treasury_id' => $this->main->id, 'amount' => 200, 'pay_method' => 'cash',
+        ]);
+
+        $this->withSession([
+            'sess.voucher.receipt' => [$secondReceipt->id, $firstReceipt->id],
+            'sess.voucher.payment' => [$secondPayment->id, $firstPayment->id],
+        ])->get('/vouchers/receipt')
+            ->assertOk()
+            ->assertSeeInOrder([(string) $firstReceipt->no, (string) $secondReceipt->no]);
+
+        $this->get('/vouchers/payment')
+            ->assertOk()
+            ->assertSeeInOrder([(string) $firstPayment->no, (string) $secondPayment->no]);
+    }
+
+    public function test_invoice_can_be_created_through_livewire_and_added_to_session(): void
+    {
+        Livewire::test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('store', [
+                'type' => 'sale',
+                'date' => '2026-10-02',
+                'party_id' => $this->client->id,
+                'warehouse_id' => $this->raw->id,
+                'lines' => [$this->line(5, 10)],
+            ]);
+
+        $this->assertDatabaseCount('invoices', 1);
+        $this->assertCount(1, session('sess.sale'));
+    }
+
+    public function test_invoice_http_flow_and_check_endpoint(): void
+    {
+        $this->post('/invoices/check', ['type' => 'sale', 'date' => '2026-10-02', 'party_id' => $this->client->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line(5, 0)]])
+            ->assertOk()->assertJsonStructure(['warnings']);
+        $this->post('/invoices', ['type' => 'purchase', 'date' => '2026-10-02', 'party_id' => $this->supplier->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line(10, 5)]])
+            ->assertRedirect();
+        $this->assertDatabaseCount('invoices', 1);
+    }
+
+    public function test_invoice_form_defaults_to_raw_warehouse_and_offers_quick_party_creation(): void
+    {
+        $this->get('/invoices/new/sale')
+            ->assertOk()
+            ->assertSee('إضافة عميل جديد')
+            ->assertDontSee('name="ref_no"', false)
+            ->assertSee('@keydown.enter.prevent="selectPartyOnEnter()"', false)
+            ->assertSee('@keydown.enter.prevent="selectTreasuryOnEnter()"', false)
+            ->assertSee('ابحث باسم الخزينة أو الكود')
+            ->assertSee('value="'.$this->raw->id.'" selected', false);
+    }
+
+    public function test_quick_party_creation_returns_party_for_immediate_invoice_selection(): void
+    {
+        $response = $this->postJson('/parties/quick', ['name' => 'عميل جديد', 'phone' => '01012345678']);
+
+        $response->assertCreated()
+            ->assertJsonPath('party.name', 'عميل جديد')
+            ->assertJsonPath('party.label', 'عميل جديد (8)');
+        $this->assertDatabaseHas('parties', ['name' => 'عميل جديد', 'phone' => '01012345678', 'opening_balance' => 0]);
+    }
+
+    public function test_party_account_search_suggests_similar_names_and_uses_selected_party(): void
+    {
+        $first = Party::create(['code' => '80', 'name' => 'عميل متشابه أول']);
+        $selected = Party::create(['code' => '81', 'name' => 'عميل متشابه ثان']);
+
+        $this->getJson('/search-party/suggestions?q=عميل%20متشابه')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $first->id, 'name' => $first->name])
+            ->assertJsonFragment(['id' => $selected->id, 'name' => $selected->name]);
+
+        $this->getJson('/search-party/suggestions?q=81')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $selected->id, 'code' => '81', 'name' => $selected->name]);
+
+        $this->get('/search-party?q=81')
+            ->assertRedirectContains('party_id='.$selected->id);
+
+        $this->get('/search-party?q=عميل%20متشابه&party_id='.$selected->id)
+            ->assertRedirectContains('party_id='.$selected->id);
+    }
+}
