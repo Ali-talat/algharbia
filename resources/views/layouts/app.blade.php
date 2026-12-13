@@ -199,6 +199,37 @@
 @livewireScripts
 <script>
 (() => {
+    const formatArabicDate = iso => {
+        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(iso || '')) return '';
+        const [year, month, day] = iso.split('-');
+        return `${day}/${month}/${year}`;
+    };
+
+    const initialized = new WeakSet();
+    const setupArabicDates = () => {
+        document.querySelectorAll('[data-arabic-date-control]').forEach(control => {
+            const input = control.querySelector('input[type="date"]');
+            const text = control.querySelector('[data-arabic-date-text]');
+            if (!input || !text || initialized.has(control)) return;
+
+            initialized.add(control);
+            const sync = () => {
+                text.textContent = formatArabicDate(input.value);
+            };
+            input.addEventListener('input', sync);
+            input.addEventListener('change', sync);
+            sync();
+        });
+    };
+
+    setupArabicDates();
+    new MutationObserver(setupArabicDates).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+    });
+})();
+
+(() => {
     const userMenu = document.querySelector('[data-user-menu]');
     if (!userMenu) return;
 

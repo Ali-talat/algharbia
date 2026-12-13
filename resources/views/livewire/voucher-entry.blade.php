@@ -1,4 +1,13 @@
-<div data-voucher-entry x-on:focus-voucher-party.window="$nextTick(() => $el.querySelector('[data-voucher-party-search]')?.focus())">
+<div data-voucher-entry
+    x-on:focus-voucher-party.window="$nextTick(() => $el.querySelector('[data-voucher-party-search]')?.focus())"
+    x-on:voucher-date-reset.window="$nextTick(() => {
+        const input = $el.querySelector('[data-voucher-date]');
+        if (input) {
+            const d = new Date();
+            input.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    })">
     @if(!$showAll)
     <form wire:submit="store" class="card voucher-entry-card" id="voucher-form">
         <div class="voucher-form-toolbar">
@@ -11,7 +20,17 @@
                 </button>
             </div>
             <label class="voucher-date" aria-label="التاريخ">
-                <input type="date" wire:model="date" lang="ar" dir="ltr" required>
+                <span class="arabic-date-control" data-arabic-date-control>
+                    <span class="arabic-date-text" data-arabic-date-text></span>
+                    <input type="date" wire:model="date" data-voucher-date lang="ar-EG" dir="ltr" required
+                    @if(!$editingVoucherId)
+                    x-init="$nextTick(() => {
+                        const d = new Date();
+                        $el.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                        $el.dispatchEvent(new Event('input', { bubbles: true }));
+                    })"
+                    @endif>
+                </span>
             </label>
         </div>
 

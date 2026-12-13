@@ -468,6 +468,7 @@ class VoucherEntry extends Component
         $this->description = '';
         $this->date = now()->toDateString();
         $this->resetValidation();
+        $this->dispatch('voucher-date-reset');
     }
 
     private function authorizeDocument(string $action, ?string $type = null): void

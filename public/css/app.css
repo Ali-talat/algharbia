@@ -317,6 +317,8 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .party-picker.voucher-picker-single{grid-template-columns:minmax(0,1fr)}
 .voucher-form-grid>label>.voucher-field-control>.party-combobox{width:100%;height:42px}
 .party-combobox{position:relative;min-width:0}
+.invoice-party-picker{width:100%;margin-top:6px}
+.invoice-party-picker>input[type="search"]{width:100%!important;height:42px!important;margin:0!important;padding:0 11px!important}
 .voucher-form-grid .party-combobox input{width:100%;min-width:0;height:42px;margin:0;padding:0 11px;box-sizing:border-box}
 .party-combobox input:focus{border-color:#76bca8;outline:none;box-shadow:0 0 0 3px rgba(22,125,105,.10)}
 .party-options{position:absolute;top:calc(100% + 5px);right:0;left:0;z-index:100;max-height:320px;overflow-y:auto;padding:5px;border:1px solid #d9e6df;border-radius:9px;background:#fff;box-shadow:0 12px 28px rgba(38,68,58,.15)}
@@ -788,7 +790,16 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 @media (max-width:700px){
     .top-user-menu>summary{gap:5px;padding:2px 4px}
     .top-user-name{max-width:90px}
-    .top-user-dropdown{right:0;left:auto}
+    .top-user-dropdown{
+        position:fixed;
+        top:72px;
+        right:12px;
+        left:12px;
+        width:auto;
+        max-width:none;
+        max-height:calc(100dvh - 84px);
+        overflow-y:auto
+    }
     .account-profile-details{grid-template-columns:1fr;padding:6px 15px}
     .account-profile-header{padding:17px}
     .account-profile-form{padding:16px 15px 3px}
@@ -927,4 +938,27 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
     .book-totals-filter>.grid,.book-totals-summary,.book-totals-number-coverage{grid-template-columns:1fr}
     .book-totals-filter>.btn.book-totals-preview-button{width:100%}
     .book-totals-results-heading{align-items:flex-start;padding:13px 14px}
+}
+.arabic-date-control {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 125px;
+    min-height: 38px;
+}
+
+.arabic-date-text {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+}
+
+.arabic-date-control input[type="date"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
 }

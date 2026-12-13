@@ -13,6 +13,7 @@
  $child = $edit ? $invoice->children->where('status','posted')->first() : null;
  $recent = $recent ?? collect();
  $partySearch = old('party_search', $edit ? $invoice->party->label() : '');
+ $salePartySearch = $child ? $child->party->label() : '';
  $treasuryId = (string) old('treasury_id', $invoice->treasury_id ?? '');
  $selectedTreasury = $treasuries->firstWhere('id', (int) $treasuryId);
  $treasuryId = $selectedTreasury ? (string) $selectedTreasury->id : '';
@@ -21,7 +22,7 @@
    'rows'=>$rows,'items'=>$items->map(fn($it)=>['id'=>$it->id,'code'=>(string)$it->code,'name'=>$it->name,'unit'=>$it->unit])->values(),'parties'=>$parties->map(fn($p)=>['id'=>$p->id,'code'=>(string)$p->code,'name'=>$p->name,'label'=>$p->label()])->values(),'partyId'=>(int)($invoice->party_id ?? old('party_id',0)),'recent'=>$recent->map(fn($r)=>['id'=>$r->id,'no'=>$r->no,'date'=>$r->date->format('d/m/Y'),'party'=>$r->party->name,'total'=>number_format($r->total(),2),'status'=>$r->status,'url'=>route('invoices.show',$r)])->values(),'disc'=>(float)($invoice->discount ?? 0),'tradeIds'=>$warehouses->where('is_trade',true)->pluck('id')->values(),
    'partySearch'=>$partySearch,'partyStoreUrl'=>route('parties.quick-store'),'csrf'=>csrf_token(),
    'treasuryId'=>$treasuryId,'treasurySearch'=>$treasurySearch,'treasuries'=>$treasuries->map(fn($t)=>['id'=>$t->id,'name'=>$t->name,'code'=>(string)$t->code,'balance'=>number_format((float)$t->bal,2)])->values(),
-   'saleParty'=>$child->party_id ?? '','saleRows'=>$child ? $map($child->lines) : [$blank],'saleCustom'=>(bool)$child,'treasuryBal'=>$treasuries->pluck('bal','id')];
+   'saleParty'=>$child->party_id ?? '','salePartySearch'=>$salePartySearch,'saleRows'=>$child ? $map($child->lines) : [$blank],'saleCustom'=>(bool)$child,'treasuryBal'=>$treasuries->pluck('bal','id')];
 @endphp
 <div class="top invoice-page-heading invoice-page-heading--{{ $side }}"><h2>{{ $edit ? 'تعديل' : 'إضافة' }} {{ $T[$type]['one'] }} @if($edit)رقم {{ $invoice->no }}@endif</h2>
 <div>@if($edit)@isset($prev)<a class="btn light sm" href="{{ route('invoices.edit',$prev) }}">◀ السابقة ({{ $prev->no }})</a>@endisset @isset($next)<a class="btn light sm" href="{{ route('invoices.edit',$next) }}">التالية ({{ $next->no }}) ▶</a>@endisset @endif
@@ -33,9 +34,27 @@
 @csrf @if($edit)@method('PUT')<input type="hidden" name="editing" value="{{ $invoice->id }}">@endif
 <input type="hidden" name="type" value="{{ $type }}">
 <div class="card"><div class="grid">
- <label>{{ $side==='sales'?'العميل':'المورد' }}<input list="party-options" name="party_search" x-model="partySearch" placeholder="ابحث بالاسم أو الكود" required @input="matchParty($event)" @keydown.enter.prevent="selectPartyOnEnter()"><input type="hidden" name="party_id" :value="partyId"><datalist id="party-options"><template x-for="p in parties" :key="'party-option-'+p.id"><option :value="p.label"></option></template></datalist></label>
+ <label>{{ $side==='sales'?'العميل':'المورد'}}
+  <div class="party-combobox invoice-party-picker" @click.outside="partyResultsOpen=false">
+   <input type="search" name="party_search" x-model="partySearch" @input="searchParties()" @focus="openPartyOptions()" @keydown.enter.prevent="selectPartyOnEnter()" @keydown.arrow-down.prevent="movePartySelection(1)" @keydown.arrow-up.prevent="movePartySelection(-1)" @keydown.escape="partyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="partyResultsOpen ? 'true' : 'false'" aria-controls="invoice-party-options" placeholder="ابحث بالاسم أو الكود" autocomplete="off" required>
+   <input type="hidden" name="party_id" :value="partyId">
+   <div id="invoice-party-options" class="party-options" x-show="partyResultsOpen" x-cloak role="listbox">
+    <template x-for="(party, index) in filteredParties" :key="'invoice-party-'+party.id">
+     <button type="button" class="party-option" :class="{active: activePartyIndex === index}" role="option" :aria-selected="activePartyIndex === index" @mousedown.prevent="selectParty(party, true); partyResultsOpen=false">
+      <span class="party-name" x-text="party.name"></span><span class="party-code" x-text="party.code"></span>
+     </button>
+    </template>
+    <div class="party-options-empty" x-show="filteredParties.length === 0">لا توجد نتائج مطابقة</div>
+   </div>
+  </div>
+ </label>
  @unless($note)<label>المخزن<select name="warehouse_id" x-model="wh" required><option value="">— اختر —</option>@foreach($warehouses as $w)<option value="{{ $w->id }}" @selected((string)($cfg['wh'] ?? '') === (string)$w->id)>{{ $w->name }} ({{ $w->code }})</option>@endforeach</select></label>@endunless
- <label>التاريخ<input type="date" name="date" lang="ar" dir="ltr" title="يوم/شهر/سنة" value="{{ old('date', $edit ? $invoice->date->toDateString() : now()->toDateString()) }}" required></label>
+ <label>التاريخ
+   <span class="arabic-date-control" data-arabic-date-control>
+     <span class="arabic-date-text" data-arabic-date-text></span>
+     <input type="date" name="date" lang="ar-EG" dir="ltr" title="يوم/شهر/سنة" value="{{ old('date', $edit ? $invoice->date->toDateString() : '') }}" @if(!$edit)x-init="if (!$el.value) { const d = new Date(); $el.value = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; $el.dispatchEvent(new Event('input', { bubbles: true })); }"@endif required>
+   </span>
+ </label>
  @unless($note)<div style="display:flex;justify-content:flex-end;align-items:center;grid-column:-2 / -1;transform:translateY(4px)">
      <button type="button" class="btn light" aria-label="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" title="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:8px" @click="showPartyModal=true; partyError=''">
          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"></circle><path d="M3 21v-2a6 6 0 0 1 12 0v2M19 8v6m-3-3h6"></path></svg>
@@ -80,7 +99,20 @@
 
 <div class="card trade" x-show="isTrade" x-cloak><h3>فاتورة البيع (مخزن النشاط التجاري)</h3>
 <p class="muted">يُنشأ البيع تلقائيًا بنفس أصناف الشراء، ويمكنك تغيير الأسعار (حتى أعلى من الشراء). رصيد هذا المخزن يبقى صفرًا.</p>
-<label>العميل<select name="sale[party_id]" x-model="saleParty"><option value="">— اختر العميل —</option>@foreach($parties as $p)<option value="{{ $p->id }}">{{ $p->name }} ({{ $p->code }})</option>@endforeach</select></label>
+<label>العميل
+ <div class="party-combobox invoice-party-picker" @click.outside="salePartyResultsOpen=false">
+  <input type="search" x-model="salePartySearch" @input="searchSaleParties()" @focus="openSalePartyOptions()" @keydown.enter.prevent="selectSalePartyOnEnter()" @keydown.arrow-down.prevent="moveSalePartySelection(1)" @keydown.arrow-up.prevent="moveSalePartySelection(-1)" @keydown.escape="salePartyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="salePartyResultsOpen ? 'true' : 'false'" aria-controls="invoice-sale-party-options" placeholder="ابحث عن العميل بالاسم أو الكود" autocomplete="off">
+  <input type="hidden" name="sale[party_id]" :value="saleParty">
+  <div id="invoice-sale-party-options" class="party-options" x-show="salePartyResultsOpen" x-cloak role="listbox">
+   <template x-for="(party, index) in filteredSaleParties" :key="'invoice-sale-party-'+party.id">
+    <button type="button" class="party-option" :class="{active: activeSalePartyIndex === index}" role="option" :aria-selected="activeSalePartyIndex === index" @mousedown.prevent="selectSaleParty(party)">
+     <span class="party-name" x-text="party.name"></span><span class="party-code" x-text="party.code"></span>
+    </button>
+   </template>
+   <div class="party-options-empty" x-show="filteredSaleParties.length === 0">لا توجد نتائج مطابقة</div>
+  </div>
+ </div>
+</label>
 <table><thead><tr><th>الصنف</th><th>الكمية</th><th>سعر البيع</th><th>الخصم</th><th class="n">الإجمالي</th></tr></thead><tbody>
 <template x-for="(r,i) in saleRows" :key="'s'+i"><tr>
  <td><select :name="isTrade ? `sale[lines][${i}][item_id]` : ''" x-model="r.item_id" @change="saleCustom=true" style="width:100%"><option value="">—</option>@foreach($items as $it)<option value="{{ $it->id }}">{{ $it->name }} ({{ $it->code }})</option>@endforeach</select></td>
@@ -151,6 +183,11 @@
     partySearch: c.partySearch,
     confirmedPartyId: Number(c.partyId || 0),
     confirmedPartySearch: c.partySearch,
+    partyResultsOpen: false,
+    activePartyIndex: -1,
+    salePartyResultsOpen: false,
+    activeSalePartyIndex: -1,
+    salePartySearch: c.salePartySearch || '',
     treasuryResultsOpen: false,
     activeTreasuryIndex: -1,
     showPartyModal: false,
@@ -163,18 +200,83 @@
       if (!query) return this.treasuries;
       return this.treasuries.filter(t => `${t.name} ${t.code}`.toLowerCase().includes(query));
     },
-    matchParty(e) {
-      const party = this.parties.find(p => p.label === e.target.value || p.name === e.target.value || p.code === e.target.value);
-      if (party) this.selectParty(party, false);
-      else this.partyId = 0;
+    get filteredParties() {
+      const query = this.partySearch.trim().toLowerCase();
+      if (!query) return this.parties;
+      return this.parties.filter(p => `${p.name} ${p.code} ${p.label}`.toLowerCase().includes(query));
+    },
+    get filteredSaleParties() {
+      const query = this.salePartySearch.trim().toLowerCase();
+      if (!query) return this.parties;
+      return this.parties.filter(p => `${p.name} ${p.code} ${p.label}`.toLowerCase().includes(query));
+    },
+    searchParties() {
+      this.partyId = 0;
+      this.partyResultsOpen = true;
+      this.activePartyIndex = -1;
+    },
+    openPartyOptions() {
+      this.partyResultsOpen = true;
+      this.activePartyIndex = -1;
+    },
+    searchSaleParties() {
+      this.saleParty = '';
+      this.salePartyResultsOpen = true;
+      this.activeSalePartyIndex = -1;
+    },
+    openSalePartyOptions() {
+      this.salePartyResultsOpen = true;
+      this.activeSalePartyIndex = -1;
+    },
+    moveSalePartySelection(direction) {
+      const count = this.filteredSaleParties.length;
+      if (!count) {
+        this.activeSalePartyIndex = -1;
+        return;
+      }
+      this.salePartyResultsOpen = true;
+      this.activeSalePartyIndex = this.activeSalePartyIndex < 0
+        ? (direction > 0 ? 0 : count - 1)
+        : Math.max(0, Math.min(count - 1, this.activeSalePartyIndex + direction));
+    },
+    selectSaleParty(party) {
+      this.saleParty = party.id;
+      this.salePartySearch = party.label;
+      this.salePartyResultsOpen = false;
+      this.activeSalePartyIndex = -1;
+      this.saleCustom = true;
+    },
+    selectSalePartyOnEnter() {
+      const query = this.salePartySearch.trim().toLowerCase();
+      if (!query) return;
+      const matches = this.filteredSaleParties;
+      const party = matches.find(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase() === query))
+        || matches.find(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase().startsWith(query)))
+        || matches[this.activeSalePartyIndex]
+        || matches[0];
+      if (party) this.selectSaleParty(party);
+    },
+    movePartySelection(direction) {
+      const count = this.filteredParties.length;
+      if (!count) {
+        this.activePartyIndex = -1;
+        return;
+      }
+      this.partyResultsOpen = true;
+      this.activePartyIndex = this.activePartyIndex < 0
+        ? (direction > 0 ? 0 : count - 1)
+        : Math.max(0, Math.min(count - 1, this.activePartyIndex + direction));
     },
     selectPartyOnEnter() {
       const query = this.partySearch.trim().toLowerCase();
       if (!query) return;
-      const exact = this.parties.find(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase() === query));
-      const matches = this.parties.filter(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase().includes(query)));
+      const matches = this.filteredParties;
+      const exact = matches.find(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase() === query));
       const party = exact || matches.find(p => [p.label, p.name, p.code].some(value => String(value).toLowerCase().startsWith(query))) || matches[0];
-      if (party) this.selectParty(party, true);
+      if (party) {
+        this.selectParty(party, true);
+        this.partyResultsOpen = false;
+      }
     },
     selectParty(party, normalizeSearch) {
       if (party && this.editing && this.confirmedPartyId && Number(party.id) !== this.confirmedPartyId) {
@@ -393,6 +495,8 @@
       this.confirmedPartyId = 0;
       this.partySearch = '';
       this.confirmedPartySearch = '';
+      this.partyResultsOpen = false;
+      this.activePartyIndex = -1;
       this.treasuryId = '';
       this.treasurySearch = '';
       this.treasuryResultsOpen = false;
@@ -403,6 +507,9 @@
       this.disc = 0;
       this.rows = [{ item_id: '', item_code: '', item_name: '', qty: '', price: '', discount: 0 }];
       this.saleParty = '';
+      this.salePartySearch = '';
+      this.salePartyResultsOpen = false;
+      this.activeSalePartyIndex = -1;
       this.saleRows = [{ item_id: '', item_code: '', item_name: '', qty: '', price: '', discount: 0 }];
       this.saleCustom = false;
       this.mirror();
