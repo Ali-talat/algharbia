@@ -8,7 +8,7 @@
 </head>
 <body>
 <div class="layout">
-<aside class="side">
+<aside class="side" id="app-sidebar" aria-label="القائمة الرئيسية">
     <div class="side-brand"><div class="side-mark" aria-hidden="true">غ</div><h1>الغربية للدواجن</h1></div>
     @can('dashboard.view')<a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}">لوحة التحكم</a>@endcan
     @can('parties.view')<a href="{{ route('parties') }}" class="{{ request()->routeIs('parties') ? 'on' : '' }}">العملاء والموردون</a>@endcan
@@ -129,8 +129,12 @@
     <div class="sep"></div>
     <form method="post" action="{{ route('logout') }}" style="padding:0 18px">@csrf<button class="btn light sm">خروج ({{ auth()->user()->name }})</button></form>
 </aside>
+<button type="button" class="sidebar-backdrop" data-sidebar-backdrop aria-label="إغلاق القائمة" hidden></button>
 <main class="main">
     <header class="top-navbar">
+        <button type="button" class="sidebar-toggle" data-sidebar-toggle aria-label="فتح القائمة" aria-controls="app-sidebar" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
+        </button>
         <div class="top-navbar-title">
             <span class="top-navbar-dot"></span>
             <strong>@yield('title', 'لوحة التحكم')</strong>
@@ -207,6 +211,42 @@
             userMenu.open = false;
             userMenu.querySelector('summary').focus();
         }
+    });
+})();
+
+(() => {
+    const toggle = document.querySelector('[data-sidebar-toggle]');
+    const sidebar = document.getElementById('app-sidebar');
+    const backdrop = document.querySelector('[data-sidebar-backdrop]');
+    if (!toggle || !sidebar || !backdrop) return;
+
+    const setOpen = (open, restoreFocus = false) => {
+        sidebar.classList.toggle('is-open', open);
+        backdrop.hidden = !open;
+        document.body.classList.toggle('sidebar-open', open);
+        toggle.setAttribute('aria-expanded', String(open));
+        toggle.setAttribute('aria-label', open ? 'إغلاق القائمة' : 'فتح القائمة');
+
+        if (open) {
+            const firstItem = sidebar.querySelector('a, summary, button');
+            if (firstItem) firstItem.focus();
+        } else if (restoreFocus) {
+            toggle.focus();
+        }
+    };
+
+    toggle.addEventListener('click', () => setOpen(!sidebar.classList.contains('is-open')));
+    backdrop.addEventListener('click', () => setOpen(false, true));
+    sidebar.addEventListener('click', event => {
+        if (event.target.closest('a')) setOpen(false);
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && sidebar.classList.contains('is-open')) {
+            setOpen(false, true);
+        }
+    });
+    window.addEventListener('resize', () => {
+        if (window.innerWidth > 700 && sidebar.classList.contains('is-open')) setOpen(false);
     });
 })();
 
