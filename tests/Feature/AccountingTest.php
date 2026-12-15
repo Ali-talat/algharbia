@@ -69,12 +69,12 @@ class AccountingTest extends TestCase
         return $this->inv()->create($extra + ['type' => 'sale', 'date' => '2026-10-02', 'party_id' => $this->client->id, 'warehouse_id' => $this->raw->id, 'lines' => [$this->line($q, $p)]]);
     }
 
-    public function test_invoice_date_defaults_in_the_browser(): void
+    public function test_invoice_date_defaults_to_today_when_rendered(): void
     {
         $this->get(route('invoices.create', 'purchase'))
             ->assertOk()
-            ->assertSee('getFullYear()', false)
-            ->assertSee('name="date"', false);
+            ->assertSee('type="date" name="date"', false)
+            ->assertSee('value="'.now()->toDateString().'"', false);
     }
 
     public function test_invoice_party_field_uses_search_options_instead_of_datalist(): void

@@ -200,7 +200,7 @@
 <script>
 (() => {
     const formatArabicDate = iso => {
-        if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(iso || '')) return '';
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
         const [year, month, day] = iso.split('-');
         return `${day}/${month}/${year}`;
     };
