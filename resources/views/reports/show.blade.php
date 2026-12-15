@@ -47,7 +47,7 @@
 <label>من رقم إذن<input type="number" min="1" name="from_no" value="{{ $q['from_no'] ?? 1 }}"></label><label>إلى رقم إذن<input type="number" min="1" name="to_no" value="{{ $q['to_no'] ?? 25 }}"></label>
 @endif
 @if($key==='treasury_statement')<label>الخزينة<select name="treasury_id" required>@foreach($treasuries as $t)<option value="{{ $t->id }}" @selected(($q['treasury_id']??'')==$t->id)>{{ $t->name }}</option>@endforeach</select></label>@endif
-@if($dated)<label>من تاريخ<input type="date" name="from" lang="ar" dir="ltr" title="يوم/شهر/سنة" value="{{ $from }}"></label><label>إلى تاريخ<input type="date" name="to" lang="ar" dir="ltr" title="يوم/شهر/سنة" value="{{ $to }}"></label>@endif
+@if($dated)<label>من تاريخ<x-date-input name="from" :value="$from" /></label><label>إلى تاريخ<x-date-input name="to" :value="$to" /></label>@endif
 </div><button class="btn {{ $key === 'item_card' ? 'item-card-preview-button' : '' }} {{ $key === 'treasury_statement' ? 'treasury-statement-preview-button' : '' }} {{ $key === 'book_totals' ? 'book-totals-preview-button' : '' }}">{{ $key === 'stock_balances' ? 'عرض الجرد' : ($key === 'item_card' ? 'معاينة حركة الصنف' : 'معاينة') }}</button></form>
 
 @if($run && !$data && $key!=='modified_invoices')<div class="err">أكمل البيانات المطلوبة (الطرف / الصنف / الخزينة / نطاق الأرقام).</div>@endif

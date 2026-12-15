@@ -22,8 +22,8 @@
                 @endforeach
             </select>
         </label>
-        <label>من تاريخ<input type="date" name="from" lang="ar" dir="ltr" value="{{ $from }}" required></label>
-        <label>إلى تاريخ<input type="date" name="to" lang="ar" dir="ltr" value="{{ $to }}" required></label>
+        <label>من تاريخ<x-date-input name="from" :value="$from" required /></label>
+        <label>إلى تاريخ<x-date-input name="to" :value="$to" required /></label>
     </div>
     <button class="btn item-report-preview-button" type="submit">عرض مبيعات الصنف</button>
 </form>

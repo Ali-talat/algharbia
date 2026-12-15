@@ -199,34 +199,104 @@
 @livewireScripts
 <script>
 (() => {
-    const formatArabicDate = iso => {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
-        const [year, month, day] = iso.split('-');
-        return `${day}/${month}/${year}`;
+    const formatIsoDate = iso => {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+        if (!match) return '';
+
+        const [, year, month, day] = match;
+        return isValidDate(Number(day), Number(month), Number(year)) ? `${day}/${month}/${year}` : '';
     };
 
-    const initialized = new WeakSet();
-    const setupArabicDates = () => {
-        document.querySelectorAll('[data-arabic-date-control]').forEach(control => {
-            const input = control.querySelector('input[type="date"]');
-            const text = control.querySelector('[data-arabic-date-text]');
-            if (!input || !text || initialized.has(control)) return;
+    const parseDisplayDate = value => {
+        const date = (value || '').trim();
+        if (!date) return '';
 
-            initialized.add(control);
-            const sync = () => {
-                text.textContent = formatArabicDate(input.value);
-            };
-            input.addEventListener('input', sync);
-            input.addEventListener('change', sync);
-            sync();
+        const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(date);
+        if (!match) return null;
+
+        const [, day, month, year] = match;
+        if (!isValidDate(Number(day), Number(month), Number(year))) return null;
+
+        return `${year}-${month}-${day}`;
+    };
+
+    const isValidDate = (day, month, year) => {
+        if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+        const leapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        const daysInMonth = [31, leapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        return day <= daysInMonth[month - 1];
+    };
+
+    const emitModelUpdate = (field, value) => {
+        const model = field.querySelector('[data-date-iso]');
+        const picker = field.querySelector('[data-date-picker]');
+        model.value = value;
+        picker.value = value;
+        field.dataset.dateWriting = 'true';
+        model.dispatchEvent(new Event('input', { bubbles: true }));
+        model.dispatchEvent(new Event('change', { bubbles: true }));
+        delete field.dataset.dateWriting;
+    };
+
+    const syncFromModel = field => {
+        const model = field.querySelector('[data-date-iso]');
+        const display = field.querySelector('[data-date-display]');
+        const picker = field.querySelector('[data-date-picker]');
+        display.value = formatIsoDate(model.value);
+        picker.value = model.value;
+        display.setCustomValidity('');
+    };
+
+    const initializeField = field => {
+        const model = field.querySelector('[data-date-iso]');
+        const display = field.querySelector('[data-date-display]');
+        const picker = field.querySelector('[data-date-picker]');
+        if (!model || !display || !picker) return;
+
+        if (field.dataset.dateInitialized) {
+            syncFromModel(field);
+            return;
+        }
+
+        field.dataset.dateInitialized = 'true';
+        display.addEventListener('input', () => {
+            const value = parseDisplayDate(display.value);
+            display.setCustomValidity(value === null ? 'أدخل التاريخ بصيغة يوم/شهر/سنة صحيحة.' : '');
+            emitModelUpdate(field, value || '');
         });
+        picker.addEventListener('change', () => {
+            display.value = formatIsoDate(picker.value);
+            display.setCustomValidity('');
+            emitModelUpdate(field, picker.value);
+        });
+        model.addEventListener('input', () => {
+            if (!field.dataset.dateWriting) syncFromModel(field);
+        });
+        model.addEventListener('change', () => {
+            if (!field.dataset.dateWriting) syncFromModel(field);
+        });
+        syncFromModel(field);
     };
 
-    setupArabicDates();
-    new MutationObserver(setupArabicDates).observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-    });
+    const syncDateFields = root => {
+        const fields = [];
+        if (root instanceof Element && root.matches('[data-date-field]')) fields.push(root);
+        if (root.querySelectorAll) fields.push(...root.querySelectorAll('[data-date-field]'));
+        fields.forEach(initializeField);
+    };
+
+    window.syncDateFields = syncDateFields;
+    syncDateFields(document);
+
+    let livewireHookInstalled = false;
+    const installLivewireHook = () => {
+        if (!window.Livewire || livewireHookInstalled) return;
+        livewireHookInstalled = true;
+        window.Livewire.hook('morphed', ({ el }) => syncDateFields(el));
+    };
+
+    document.addEventListener('livewire:init', installLivewireHook);
+    installLivewireHook();
 })();
 
 (() => {

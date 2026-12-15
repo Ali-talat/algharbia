@@ -304,6 +304,7 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .voucher-entry-card{padding:0!important;overflow:visible!important}
 .voucher-form-toolbar{display:grid;grid-template-columns:minmax(300px,1fr) 150px;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid #edf2ef;background:#fbfcfb}
 .voucher-date{width:150px;height:42px;justify-self:start;margin:0!important}
+.voucher-date .date-field{margin-top:0}
 .voucher-date input{height:42px!important;margin:0!important;font-size:13px}
 .voucher-kind-tabs{display:flex;margin:0!important;padding:3px!important;border:1px solid #dfe8e3;border-radius:9px;background:#eef4f1}
 .voucher-kind-tabs .btn{flex:1;min-height:34px!important;padding:7px 12px!important;border-radius:7px!important;box-shadow:none!important}
@@ -940,41 +941,10 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
     .book-totals-filter>.btn.book-totals-preview-button{width:100%}
     .book-totals-results-heading{align-items:flex-start;padding:13px 14px}
 }
-.arabic-date-control {
-    position: relative;
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 42px;
-    box-sizing: border-box;
-    padding: 8px 11px;
-    border: 1px solid #d8e3de;
-    border-radius: 9px;
-    background: #fbfcfb;
-    cursor: pointer;
-}
-
-.arabic-date-control:focus-within {
-    border-color: #76bca8;
-    outline: none;
-    background: #fff;
-    box-shadow: 0 0 0 3px rgba(22,125,105,.10);
-}
-
-.arabic-date-text {
-    direction: ltr;
-    unicode-bidi: isolate;
-    font-weight: 600;
-    letter-spacing: 0.2px;
-}
-
-.arabic-date-control input[type="date"] {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    box-sizing: border-box;
-    opacity: 0;
-    cursor: pointer;
-}
+.date-field{display:grid;grid-template-columns:minmax(0,1fr) 42px;align-items:stretch;gap:4px;position:relative;width:100%;height:42px;margin-top:6px;direction:ltr}
+.date-field input[data-date-iso]{display:none!important}
+.date-field input[data-date-display]{display:block;width:100%!important;min-width:0!important;height:42px!important;margin:0!important;padding:8px 11px!important;box-sizing:border-box;border:1px solid #d8e3de;border-radius:9px;background:#fbfcfb;text-align:left;direction:ltr}
+.date-field input[data-date-display]:focus{border-color:#76bca8;outline:none;background:#fff;box-shadow:0 0 0 3px rgba(22,125,105,.10)}
+.date-field-calendar{position:relative;display:grid;place-items:center;width:42px;height:42px;box-sizing:border-box;border:1px solid #d8e3de;border-radius:9px;background:#fbfcfb;color:#52625a}
+.date-field-calendar:focus-within{border-color:#76bca8;outline:2px solid rgba(22,125,105,.18);outline-offset:1px}
+.date-field-calendar input[type="date"]{position:absolute;inset:0;width:100%!important;min-width:0!important;height:100%!important;margin:0!important;padding:0!important;box-sizing:border-box;opacity:0;cursor:pointer}

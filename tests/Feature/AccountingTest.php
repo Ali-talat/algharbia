@@ -73,8 +73,11 @@ class AccountingTest extends TestCase
     {
         $this->get(route('invoices.create', 'purchase'))
             ->assertOk()
-            ->assertSee('type="date" name="date" lang="en-GB" dir="ltr"', false)
-            ->assertSee('value="'.now()->toDateString().'"', false);
+            ->assertSee('data-date-display', false)
+            ->assertSee('name="date"', false)
+            ->assertSee('data-date-iso', false)
+            ->assertSee('value="'.now()->format('d/m/Y').'"', false)
+            ->assertSee('type="date" data-date-picker', false);
     }
 
     public function test_invoice_party_field_uses_search_options_instead_of_datalist(): void
@@ -90,7 +93,12 @@ class AccountingTest extends TestCase
     {
         Livewire::test(VoucherEntry::class, ['type' => 'receipt'])
             ->assertSee('data-voucher-date', false)
-            ->assertSee('voucher-date-reset', false);
+            ->assertSee('voucher-date-reset', false)
+            ->assertSee('wire:model="date"', false)
+            ->assertSee('data-date-display', false)
+            ->assertSet('date', now()->toDateString())
+            ->set('date', '2026-12-16')
+            ->assertSet('date', '2026-12-16');
     }
 
     public function test_stock_goes_up_on_purchase_and_down_on_sale_and_back_on_cancel(): void
@@ -305,6 +313,10 @@ class AccountingTest extends TestCase
             'to' => '2026-10-31',
         ]))
             ->assertOk()
+            ->assertSee('name="from"', false)
+            ->assertSee('value="01/10/2026"', false)
+            ->assertSee('name="to"', false)
+            ->assertSee('value="31/10/2026"', false)
             ->assertSee('مدين')
             ->assertSee('party-statement-total--debit', false)
             ->assertSee('party-statement-total--credit', false)
@@ -947,6 +959,7 @@ class AccountingTest extends TestCase
             ->assertDispatched('focus-voucher-party');
 
         $voucher = Voucher::where('description', 'قبض تجريبي')->firstOrFail();
+        $this->assertSame('2026-12-04', $voucher->date->toDateString());
 
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
             ->assertSee('window.getSelection()?.toString()', false)
@@ -956,7 +969,9 @@ class AccountingTest extends TestCase
             ->assertSet('currentVoucher.id', $voucher->id)
             ->assertSee($voucher->title())
             ->call('closeVoucher')
-            ->assertSet('currentVoucher', null);
+            ->assertSet('currentVoucher', null)
+            ->call('editVoucher', $voucher->id)
+            ->assertSet('date', '2026-12-04');
     }
 
     public function test_session_voucher_preview_has_edit_button_and_loads_edit_form(): void
