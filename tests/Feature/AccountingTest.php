@@ -73,7 +73,7 @@ class AccountingTest extends TestCase
     {
         $this->get(route('invoices.create', 'purchase'))
             ->assertOk()
-            ->assertSee('type="date" name="date"', false)
+            ->assertSee('type="date" name="date" lang="en-GB" dir="ltr"', false)
             ->assertSee('value="'.now()->toDateString().'"', false);
     }
 
