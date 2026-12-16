@@ -97,6 +97,17 @@ class DashboardController extends Controller
         return redirect()->route('items', ['q' => $q]);
     }
 
+    public function setBusinessDate(Request $request)
+    {
+        $validated = $request->validate([
+            'business_date' => 'required|date_format:Y-m-d',
+        ]);
+
+        \App\Services\BusinessDate::set($validated['business_date']);
+
+        return back()->with('ok', 'تم تحديث تاريخ الفواتير والسندات الافتراضي.');
+    }
+
     public function __invoke(StockService $stock)
     {
         $treasuries = Treasury::where('active', true)->get()->each(fn ($t) => $t->bal = $t->balance());

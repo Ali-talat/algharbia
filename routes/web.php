@@ -19,6 +19,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/account', [AccountController::class, 'show'])->name('account');
     Route::put('/account', [AccountController::class, 'update'])->name('account.update');
     Route::get('/', DashboardController::class)->middleware('permission:dashboard.view')->name('dashboard');
+    Route::post('/dashboard/business-date', [DashboardController::class, 'setBusinessDate'])->middleware('permission:dashboard.view')->name('dashboard.business-date');
     Route::get('/search-document', [DashboardController::class, 'searchDocument'])->name('search.document');
     Route::get('/search-party', [DashboardController::class, 'searchParty'])->middleware('permission:parties.view')->name('search.party');
     Route::get('/search-party/suggestions', [DashboardController::class, 'partySuggestions'])->middleware('permission:parties.view')->name('search.party.suggestions');

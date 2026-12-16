@@ -56,7 +56,7 @@ class VoucherEntry extends Component
         $this->mode = in_array($mode, ['party', 'expense'], true) ? $mode : 'party';
         $this->kind = $this->mode;
         $this->showAll = $showAll;
-        $this->date = now()->toDateString();
+        $this->date = \App\Services\BusinessDate::get();
 
         if ($editId !== null && ! $this->showAll) {
             $this->editVoucher($editId);
@@ -466,7 +466,7 @@ class VoucherEntry extends Component
         $this->chequeDue = '';
         $this->chequeStatus = 'pending';
         $this->description = '';
-        $this->date = now()->toDateString();
+        $this->date = \App\Services\BusinessDate::get();
         $this->resetValidation();
         $this->dispatch('voucher-date-reset');
     }

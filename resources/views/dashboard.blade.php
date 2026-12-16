@@ -5,9 +5,17 @@
   <p class="dashboard-eyebrow">نظرة عامة</p>
   <h2>لوحة التحكم</h2>
  </div>
- <div class="dashboard-date">
-  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path></svg>
-  <span>{{ now()->format('d/m/Y') }}</span>
+ <div class="dashboard-dates">
+  <div class="dashboard-date">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path></svg>
+   <span title="تاريخ اليوم">{{ now()->format('d/m/Y') }}</span>
+  </div>
+  <form class="dashboard-business-date" method="post" action="{{ route('dashboard.business-date') }}">
+   @csrf
+   <label for="dashboard-business-date">تاريخ الفواتير والسندات</label>
+   <x-date-input id="dashboard-business-date" name="business_date" :value="\App\Services\BusinessDate::get()" required />
+   <button type="submit" aria-label="حفظ تاريخ الفواتير والسندات" title="حفظ تاريخ المستندات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12l2 2v16H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg></button>
+  </form>
  </div>
 </div>
 

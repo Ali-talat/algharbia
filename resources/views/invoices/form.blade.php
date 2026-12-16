@@ -50,7 +50,7 @@
  </label>
  @unless($note)<label>المخزن<select name="warehouse_id" x-model="wh" required><option value="">— اختر —</option>@foreach($warehouses as $w)<option value="{{ $w->id }}" @selected((string)($cfg['wh'] ?? '') === (string)$w->id)>{{ $w->name }} ({{ $w->code }})</option>@endforeach</select></label>@endunless
  <label>التاريخ
-   <x-date-input name="date" :value="old('date', $edit ? $invoice->date->toDateString() : now()->toDateString())" required />
+   <x-date-input name="date" :value="old('date', $edit ? $invoice->date->toDateString() : \App\Services\BusinessDate::get())" required />
  </label>
  @unless($note)<div style="display:flex;justify-content:flex-end;align-items:center;grid-column:-2 / -1;transform:translateY(4px)">
      <button type="button" class="btn light" aria-label="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" title="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:8px" @click="showPartyModal=true; partyError=''">
