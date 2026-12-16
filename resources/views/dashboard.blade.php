@@ -20,14 +20,14 @@
   <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5h2l2.2 10.1a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 1.9-1.4L21 9H7"></path><circle cx="10" cy="20" r="1"></circle><circle cx="18" cy="20" r="1"></circle><path d="M12 7h6m-3-3v6"></path></svg></div>
   <div><p>مشتريات الشهر</p><strong>اختر الصنف أو الكل</strong></div>
  </a>
- <article class="stat-card stat-parties">
-  <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"></circle><path d="M2.5 20v-1.5A5.5 5.5 0 0 1 8 13h2a5.5 5.5 0 0 1 5.5 5.5V20z"></path><path d="M16 4.8a3.5 3.5 0 0 1 0 6.7M17 13.2a5.4 5.4 0 0 1 4.5 5.3V20"></path></svg></div>
-  <div><p>العملاء والموردون</p><strong>{{ $partyCount }}</strong></div>
- </article>
- <article class="stat-card stat-stock">
-  <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10.3 4.5 2.7 18a1.8 1.8 0 0 0 1.6 2.7h15.4a1.8 1.8 0 0 0 1.6-2.7L13.7 4.5a2 2 0 0 0-3.4 0Z"></path><path d="M12 9v5m0 3h.01"></path></svg></div>
-  <div><p>أصناف تحت الحد الأدنى</p><strong>{{ $low->count() }}</strong></div>
- </article>
+ <a class="stat-card stat-purchases-by-supplier dashboard-analysis-card" href="{{ route('reports.purchases-by-supplier') }}" aria-label="تحليل المشتريات حسب المورد">
+  <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h18v11H3z"/><path d="M3 7l3-4h12l3 4M8 11h8M12 8v6"/><circle cx="18" cy="17" r="2.5"/><path d="M16.8 17h2.4M18 15.8v2.4"/></svg></div>
+  <div><p>تحليل المشتريات حسب المورد</p><strong>تقرير مشتريات صنف من مورد</strong></div>
+ </a>
+ <a class="stat-card stat-sales-by-customer dashboard-analysis-card" href="{{ route('reports.sales-by-customer') }}" aria-label="تحليل المبيعات حسب العميل">
+  <div class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.5 20v-2a5.5 5.5 0 0 1 11 0v2M15 5l2 2 4-4"/><path d="M15 10h6v10H15z"/></svg></div>
+  <div><p>تحليل المبيعات حسب العميل</p><strong>تقرير مبيعات صنف لعميل</strong></div>
+ </a>
 </div>
 
 <div class="dashboard-grid">

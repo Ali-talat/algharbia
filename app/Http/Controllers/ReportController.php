@@ -83,6 +83,62 @@ class ReportController extends Controller
         return view('reports.item-purchases', compact('from', 'to', 'items', 'warehouses', 'selectedItem', 'warehouseId', 'data', 'run'));
     }
 
+    public function salesByCustomer(Request $request, ReportService $reports)
+    {
+        $from = now()->startOfMonth()->toDateString();
+        $to = now()->toDateString();
+        $selectedParty = null;
+        $selectedItem = null;
+        $data = null;
+        $run = $request->boolean('run');
+        $parties = Party::where('active', true)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']);
+        $items = Item::orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']);
+
+        if ($run) {
+            $filters = $request->validate([
+                'party_id' => 'required|integer|exists:parties,id',
+                'item_id' => 'required|integer|exists:items,id',
+                'from' => 'required|date_format:Y-m-d',
+                'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+            ]);
+            $from = $filters['from'];
+            $to = $filters['to'];
+            $selectedParty = Party::findOrFail($filters['party_id']);
+            $selectedItem = Item::findOrFail($filters['item_id']);
+            $data = $reports->partyItemInvoicesReport('sales', (int) $selectedParty->id, (int) $selectedItem->id, $from, $to);
+        }
+
+        return view('reports.customer-item-sales', compact('from', 'to', 'parties', 'items', 'selectedParty', 'selectedItem', 'data', 'run'));
+    }
+
+    public function purchasesBySupplier(Request $request, ReportService $reports)
+    {
+        $from = now()->startOfMonth()->toDateString();
+        $to = now()->toDateString();
+        $selectedParty = null;
+        $selectedItem = null;
+        $data = null;
+        $run = $request->boolean('run');
+        $parties = Party::where('active', true)->orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']);
+        $items = Item::orderByRaw('CAST(code AS UNSIGNED)')->get(['id', 'code', 'name']);
+
+        if ($run) {
+            $filters = $request->validate([
+                'party_id' => 'required|integer|exists:parties,id',
+                'item_id' => 'required|integer|exists:items,id',
+                'from' => 'required|date_format:Y-m-d',
+                'to' => 'required|date_format:Y-m-d|after_or_equal:from',
+            ]);
+            $from = $filters['from'];
+            $to = $filters['to'];
+            $selectedParty = Party::findOrFail($filters['party_id']);
+            $selectedItem = Item::findOrFail($filters['item_id']);
+            $data = $reports->partyItemInvoicesReport('purchases', (int) $selectedParty->id, (int) $selectedItem->id, $from, $to);
+        }
+
+        return view('reports.supplier-item-purchases', compact('from', 'to', 'parties', 'items', 'selectedParty', 'selectedItem', 'data', 'run'));
+    }
+
     public function partyStatementPdf(Request $request, ReportService $reports, PdfExport $pdf)
     {
         $filters = $request->validate([

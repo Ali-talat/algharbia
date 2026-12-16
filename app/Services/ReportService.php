@@ -365,6 +365,87 @@ class ReportService
         ];
     }
 
+    public function partyItemInvoicesReport(string $side, int $partyId, int $itemId, string $from, string $to): array
+    {
+        [$types, $returnType] = match ($side) {
+            'sales' => [['sale', 'sreturn'], 'sreturn'],
+            'purchases' => [['purchase', 'preturn'], 'preturn'],
+            default => throw new \InvalidArgumentException('Report side must be sales or purchases.'),
+        };
+
+        $invoices = Invoice::with(['party', 'warehouse', 'lines.item'])
+            ->where('party_id', $partyId)
+            ->whereIn('type', $types)
+            ->where('status', 'posted')
+            ->whereBetween('date', [$from, $to])
+            ->whereHas('lines', fn ($lines) => $lines->where('item_id', $itemId))
+            ->orderBy('date')
+            ->orderBy('no')
+            ->get();
+
+        $rows = [];
+        $normalQuantity = $returnQuantity = $normalTotal = $returnTotal = 0.0;
+
+        foreach ($invoices as $invoice) {
+            $lines = $invoice->lines;
+            $lineSubtotal = (float) $lines->sum(fn ($line) => $line->total());
+            $lastLineKey = $lines->keys()->last();
+            $allocatedInvoiceDiscount = 0.0;
+
+            foreach ($lines as $key => $line) {
+                if ((int) $line->item_id !== $itemId) {
+                    continue;
+                }
+
+                $lineNet = (float) $line->total();
+                $invoiceDiscount = $lineSubtotal > 0 && (float) $invoice->discount > 0
+                    ? ($key === $lastLineKey
+                        ? round((float) $invoice->discount - $allocatedInvoiceDiscount, 2)
+                        : round((float) $invoice->discount * $lineNet / $lineSubtotal, 2))
+                    : 0.0;
+                $allocatedInvoiceDiscount += $invoiceDiscount;
+
+                $isReturn = $invoice->type === $returnType;
+                $sign = $isReturn ? -1 : 1;
+                $quantity = (float) $line->qty;
+                $net = round($lineNet - $invoiceDiscount, 2);
+
+                if ($isReturn) {
+                    $returnQuantity += $quantity;
+                    $returnTotal += $net;
+                } else {
+                    $normalQuantity += $quantity;
+                    $normalTotal += $net;
+                }
+
+                $rows[] = [
+                    'invoice' => $invoice,
+                    'item' => $line->item,
+                    'is_return' => $isReturn,
+                    'kind' => Invoice::TYPES[$invoice->type]['one'],
+                    'quantity' => $sign * $quantity,
+                    'price' => (float) $line->price,
+                    'line_discount' => (float) $line->discount,
+                    'invoice_discount' => $invoiceDiscount,
+                    'net' => $sign * $net,
+                ];
+            }
+        }
+
+        return [
+            'rows' => $rows,
+            'party' => Party::find($partyId),
+            'item' => Item::find($itemId),
+            'invoice_count' => $invoices->count(),
+            'normal_quantity' => round($normalQuantity, 3),
+            'return_quantity' => round($returnQuantity, 3),
+            'net_quantity' => round($normalQuantity - $returnQuantity, 3),
+            'normal_total' => round($normalTotal, 2),
+            'return_total' => round($returnTotal, 2),
+            'net_total' => round($normalTotal - $returnTotal, 2),
+        ];
+    }
+
     /** الفواتير التي عُدّلت (للرقابة) */
     public function modifiedInvoices(): array
     {

@@ -152,12 +152,19 @@ tr.isep td{padding:0;border:0;height:7px}tr.isep i{display:block;width:50%;margi
 .stat-card p{margin:2px 0 10px;color:var(--mut);font-size:13px}
 .stat-card strong{display:block;color:var(--ink);font-size:23px;direction:ltr;text-align:right}
 .stat-card strong span{font-size:12px;color:var(--mut)}
+.dashboard-analysis-card>div:last-child{min-width:0}
+.dashboard-analysis-card p{margin-bottom:7px;font-size:12px;white-space:nowrap}
+.dashboard-analysis-card strong{font-size:15px;line-height:1.35;direction:rtl;text-align:right;white-space:nowrap}
 .stat-sales .stat-icon{background:#dff3ec;color:#167d69}
-.dashboard-sales-link,.dashboard-purchases-link{color:inherit;transition:transform .16s ease,border-color .16s ease}
-.dashboard-sales-link:hover,.dashboard-purchases-link:hover{color:inherit;transform:translateY(-2px);border-color:#b9d8cd}
-.dashboard-sales-link:focus-visible,.dashboard-purchases-link:focus-visible{outline:3px solid rgba(22,125,105,.28);outline-offset:2px}
+.dashboard-sales-link,.dashboard-purchases-link,.dashboard-analysis-card{color:inherit;transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+.dashboard-sales-link:hover,.dashboard-purchases-link:hover,.dashboard-analysis-card:hover{color:inherit;transform:translateY(-2px);border-color:#b9d8cd;box-shadow:0 12px 26px rgba(38,68,58,.12)}
+.dashboard-sales-link:focus-visible,.dashboard-purchases-link:focus-visible,.dashboard-analysis-card:focus-visible{outline:3px solid rgba(22,125,105,.28);outline-offset:2px}
 .dashboard-sales-link strong,.dashboard-purchases-link strong{font-size:15px;direction:rtl;text-align:right}
 .stat-purchases .stat-icon{background:#e5eef8;color:#3772a8}
+.stat-purchases-by-supplier .stat-icon{background:#fff0dc;color:#a96520}
+.stat-sales-by-customer .stat-icon{background:#ede8f7;color:#7151a1}
+.dashboard-analysis-card .stat-icon{transition:transform .16s ease,box-shadow .16s ease}
+.dashboard-analysis-card:hover .stat-icon{transform:scale(1.08) rotate(-2deg);box-shadow:0 8px 16px rgba(38,68,58,.12)}
 .stat-parties .stat-icon{background:#f1eaf8;color:#7555a6}
 .stat-stock .stat-icon{background:#fff0dc;color:#b16c29}
 .dashboard-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:18px}

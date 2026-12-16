@@ -78,6 +78,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view')->name('reports');
     Route::get('/reports/sales-by-item', [ReportController::class, 'salesByItem'])->middleware('permission:reports.view')->name('reports.sales-by-item');
     Route::get('/reports/purchases-by-item', [ReportController::class, 'purchasesByItem'])->middleware('permission:reports.view')->name('reports.purchases-by-item');
+    Route::get('/reports/sales-by-customer', [ReportController::class, 'salesByCustomer'])->middleware('permission:reports.view')->name('reports.sales-by-customer');
+    Route::get('/reports/purchases-by-supplier', [ReportController::class, 'purchasesBySupplier'])->middleware('permission:reports.view')->name('reports.purchases-by-supplier');
     Route::get('/reports/party-statement/pdf', [ReportController::class, 'partyStatementPdf'])->middleware('permission:reports.view')->name('reports.party-statement.pdf');
     Route::get('/reports/item-card/pdf', [ReportController::class, 'itemCardPdf'])->middleware('permission:reports.view')->name('reports.item-card.pdf');
     Route::get('/reports/{key}', [ReportController::class, 'show'])->middleware('permission:reports.view')->name('reports.show');
