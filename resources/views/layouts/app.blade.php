@@ -42,7 +42,7 @@
     </details>
     @endif
     @if(auth()->user()->can('sales.view') || auth()->user()->can('sales.create'))
-    <details data-sidebar-dropdown="sales" class="side-dropdown {{ request()->is('invoices*') && (request()->route('side') === 'sales' || request()->route('type') === 'sale' || request()->route('type') === 'scredit' || request()->route('type') === 'sreturn') ? 'is-open' : '' }}" {{ request()->is('invoices*') && (request()->route('side') === 'sales' || request()->route('type') === 'sale' || request()->route('type') === 'scredit' || request()->route('type') === 'sreturn') ? 'open' : '' }}>
+    <details data-sidebar-dropdown="sales" class="side-dropdown {{ (request()->is('invoices*') && (request()->route('side') === 'sales' || request()->route('type') === 'sale' || request()->route('type') === 'scredit' || request()->route('type') === 'sreturn')) || (request()->routeIs('reports.show') && request()->route('key') === 'book_totals') ? 'is-open' : '' }}" {{ (request()->is('invoices*') && (request()->route('side') === 'sales' || request()->route('type') === 'sale' || request()->route('type') === 'scredit' || request()->route('type') === 'sreturn')) || (request()->routeIs('reports.show') && request()->route('key') === 'book_totals') ? 'open' : '' }}>
         <summary>فواتير المبيعات</summary>
         <div class="side-submenu">
             @can('sales.create')
@@ -62,6 +62,11 @@
             @endcan
             @can('sales.view')
                 <a href="{{ route('invoices.index','sales') }}?type=sreturn">عرض مردود مبيعات</a>
+            @endcan
+            @can('reports.view')
+                <a href="{{ route('reports.show', 'book_totals') }}" class="{{ request()->routeIs('reports.show') && request()->route('key') === 'book_totals' ? 'on' : '' }}">تجميع المبيعات حسب دفتر الأذون</a>
+            @endcan
+            @can('sales.view')
                 <a href="{{ route('invoices.index', ['side' => 'sales', 'type' => 'sale', 'unpriced' => 1]) }}">عرض فواتير المبيعات غير المسعرة</a>
             @endcan
         </div>
@@ -101,7 +106,7 @@
     <a href="{{ route('treasuries') }}">الخزائن والبنوك</a>
     @endcan
     @can('reports.view')
-    <details data-sidebar-dropdown="reports" class="side-dropdown {{ request()->routeIs('reports') || request()->routeIs('reports.show') || request()->routeIs('reports.party-statement.pdf') || request()->routeIs('reports.sales-by-item') || request()->routeIs('reports.purchases-by-item') ? 'is-open' : '' }}" {{ request()->routeIs('reports') || request()->routeIs('reports.show') || request()->routeIs('reports.party-statement.pdf') || request()->routeIs('reports.sales-by-item') || request()->routeIs('reports.purchases-by-item') ? 'open' : '' }}>
+    <details data-sidebar-dropdown="reports" class="side-dropdown {{ request()->routeIs('reports') || (request()->routeIs('reports.show') && request()->route('key') !== 'book_totals') || request()->routeIs('reports.party-statement.pdf') || request()->routeIs('reports.sales-by-item') || request()->routeIs('reports.purchases-by-item') ? 'is-open' : '' }}" {{ request()->routeIs('reports') || (request()->routeIs('reports.show') && request()->route('key') !== 'book_totals') || request()->routeIs('reports.party-statement.pdf') || request()->routeIs('reports.sales-by-item') || request()->routeIs('reports.purchases-by-item') ? 'open' : '' }}>
         <summary>التقارير</summary>
         <div class="side-submenu report-submenu">
             @foreach(config('reports.groups', \App\Http\Controllers\ReportController::GROUPS) as $group => $reports)

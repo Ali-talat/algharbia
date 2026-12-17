@@ -16,7 +16,7 @@ class ReportController extends Controller
 {
     public const GROUPS = [
         'الحسابات' => ['party_statement' => 'كشف حساب عميل / مورد', 'party_balances' => 'أرصدة العملاء والموردين'],
-        'المخازن والأصناف' => ['book_totals' => 'تجميع المبيعات حسب دفتر الأذون', 'item_card' => 'حركة صنف', 'item_detail' => 'تفصيل حركة الصنف', 'stock_balances' => 'جرد المخازن'],
+        'المخازن والأصناف' => ['item_card' => 'حركة صنف', 'item_detail' => 'تفصيل حركة الصنف', 'stock_balances' => 'جرد المخازن'],
         'المبيعات والمشتريات' => ['sales' => 'تقرير المبيعات', 'purchases' => 'تقرير المشتريات'],
         'الخزائن' => ['treasury_statement' => 'كشف حركة خزينة'],
         'الرقابة' => ['modified_invoices' => 'الفواتير المعدّلة'],
@@ -181,7 +181,7 @@ class ReportController extends Controller
 
     public function show(Request $r, ReportService $svc, string $key)
     {
-        $titles = array_merge(...array_values(self::GROUPS));
+        $titles = array_merge(array_merge(...array_values(self::GROUPS)), ['book_totals' => 'تجميع المبيعات حسب دفتر الأذون']);
         abort_unless(isset($titles[$key]), 404);
         $from = $r->query('from', now()->startOfMonth()->toDateString());
         $to = $r->query('to', now()->toDateString());

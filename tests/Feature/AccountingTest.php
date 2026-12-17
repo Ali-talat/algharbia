@@ -758,9 +758,11 @@ class AccountingTest extends TestCase
         $dashboardHtml = $dashboard->getContent();
         preg_match('/<details data-sidebar-dropdown="purchases".*?<\/details>/s', $dashboardHtml, $purchasesMenu);
         preg_match('/<details data-sidebar-dropdown="sales".*?<\/details>/s', $dashboardHtml, $salesMenu);
+        preg_match('/<details data-sidebar-dropdown="reports".*?<\/details>/s', $dashboardHtml, $reportsMenu);
 
         $this->assertCount(1, $purchasesMenu);
         $this->assertCount(1, $salesMenu);
+        $this->assertCount(1, $reportsMenu);
         $this->assertStringContainsString('عرض مردود مشتريات', $purchasesMenu[0]);
         $this->assertStringContainsString(route('invoices.index', 'purchases').'?type=preturn', $purchasesMenu[0]);
         $this->assertStringContainsString('عرض فواتير المشتريات غير المسعرة', $purchasesMenu[0]);
@@ -782,11 +784,18 @@ class AccountingTest extends TestCase
         );
         $this->assertStringContainsString('عرض مردود مبيعات', $salesMenu[0]);
         $this->assertStringContainsString(route('invoices.index', 'sales').'?type=sreturn', $salesMenu[0]);
+        $this->assertStringContainsString('تجميع المبيعات حسب دفتر الأذون', $salesMenu[0]);
+        $this->assertStringContainsString(route('reports.show', 'book_totals'), $salesMenu[0]);
+        $this->assertStringNotContainsString('تجميع المبيعات حسب دفتر الأذون', $reportsMenu[0]);
         $this->assertStringContainsString('عرض فواتير المبيعات غير المسعرة', $salesMenu[0]);
         $this->assertStringContainsString(route('invoices.index', 'sales').'?type=sale&amp;unpriced=1', $salesMenu[0]);
         $this->assertLessThan(
-            strpos($salesMenu[0], 'عرض فواتير المبيعات غير المسعرة'),
+            strpos($salesMenu[0], 'تجميع المبيعات حسب دفتر الأذون'),
             strpos($salesMenu[0], 'عرض مردود مبيعات')
+        );
+        $this->assertLessThan(
+            strpos($salesMenu[0], 'عرض فواتير المبيعات غير المسعرة'),
+            strpos($salesMenu[0], 'تجميع المبيعات حسب دفتر الأذون')
         );
         $this->assertStringNotContainsString('عرض الفواتير المعدّلة', $salesMenu[0]);
         $this->assertStringContainsString('عرض إشعار خصم المبيعات', $salesMenu[0]);
@@ -799,6 +808,16 @@ class AccountingTest extends TestCase
             strpos($salesMenu[0], 'عرض فواتير المبيعات'),
             strpos($salesMenu[0], 'إضافة فاتورة مبيعات')
         );
+
+        $bookTotalsPage = $this->get(route('reports.show', 'book_totals'))->assertOk();
+        $bookTotalsHtml = $bookTotalsPage->getContent();
+        preg_match('/<details data-sidebar-dropdown="sales".*?<\/details>/s', $bookTotalsHtml, $activeSalesMenu);
+        preg_match('/<details data-sidebar-dropdown="reports".*?<\/details>/s', $bookTotalsHtml, $inactiveReportsMenu);
+        $this->assertCount(1, $activeSalesMenu);
+        $this->assertCount(1, $inactiveReportsMenu);
+        $this->assertStringContainsString('class="side-dropdown is-open" open', $activeSalesMenu[0]);
+        $this->assertStringContainsString('class="on"', $activeSalesMenu[0]);
+        $this->assertStringNotContainsString('class="side-dropdown is-open" open', $inactiveReportsMenu[0]);
 
         $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'preturn']))
             ->assertOk()
