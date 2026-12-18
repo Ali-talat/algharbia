@@ -89,6 +89,17 @@ class AccountingTest extends TestCase
             ->assertDontSee('list="party-options"', false);
     }
 
+    public function test_invoice_item_fields_have_mobile_labels_and_large_inputs(): void
+    {
+        $this->get(route('invoices.create', 'purchase'))
+            ->assertOk()
+            ->assertSee('data-label="كود الصنف"', false)
+            ->assertSee('data-label="اسم الصنف"', false)
+            ->assertSee('data-label="الكمية"', false)
+            ->assertSee('data-label="السعر"', false)
+            ->assertSee('data-label="الخصم"', false);
+    }
+
     public function test_voucher_date_is_initialized_and_reset_in_the_browser(): void
     {
         Livewire::test(VoucherEntry::class, ['type' => 'receipt'])

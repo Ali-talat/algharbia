@@ -64,12 +64,12 @@
 @else
 <div class="card invoice-lines"><h3>إضافة أصناف الفاتورة</h3><table><thead><tr><th style="width:12%">كود الصنف</th><th style="width:32%">اسم الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th class="n">الإجمالي</th><th></th></tr></thead><tbody>
 <template x-for="(r,i) in rows" :key="'line-'+i"><tr>
- <td><input type="text" class="line-code" :name="`lines[${i}][item_code]`" x-model="r.item_code" @input="matchCode(i)" @keydown.enter.prevent="enterCode(i)" placeholder="الكود" autocomplete="off"><input type="hidden" :name="`lines[${i}][item_id]`" :value="r.item_id"></td>
- <td><input type="text" class="line-name" list="item-options" x-model="r.item_name" @input="matchName(i)" @keydown.enter.prevent="enterName(i)" placeholder="ابحث باسم الصنف" autocomplete="off"></td>
- <td><input type="number" class="line-qty" step="0.001" min="0" :name="`lines[${i}][qty]`" x-model="r.qty" @input="mirror()" @keydown.enter.prevent="enterQty(i)"></td>
- <td><input type="number" class="line-price" step="0.0001" min="0" :name="`lines[${i}][price]`" x-model="r.price" @input="mirror()" @keydown.enter.prevent="enterPrice(i)"></td>
- <td><input type="number" class="line-discount" step="0.01" min="0" :name="`lines[${i}][discount]`" x-model="r.discount" @input="mirror()" @keydown.enter.prevent="enterDiscount(i)"></td>
- <td class="n" x-text="fmt((+r.qty||0)*(+r.price||0)-(+r.discount||0))"></td><td><button type="button" class="btn light sm" @click="del(i)">✕</button></td></tr></template>
+ <td data-label="كود الصنف"><input type="text" class="line-code" :name="`lines[${i}][item_code]`" x-model="r.item_code" @input="matchCode(i)" @keydown.enter.prevent="enterCode(i)" placeholder="الكود" autocomplete="off"><input type="hidden" :name="`lines[${i}][item_id]`" :value="r.item_id"></td>
+ <td data-label="اسم الصنف"><input type="text" class="line-name" list="item-options" x-model="r.item_name" @input="matchName(i)" @keydown.enter.prevent="enterName(i)" placeholder="ابحث باسم الصنف" autocomplete="off"></td>
+ <td data-label="الكمية"><input type="number" class="line-qty" step="0.001" min="0" :name="`lines[${i}][qty]`" x-model="r.qty" @input="mirror()" @keydown.enter.prevent="enterQty(i)"></td>
+ <td data-label="السعر"><input type="number" class="line-price" step="0.0001" min="0" :name="`lines[${i}][price]`" x-model="r.price" @input="mirror()" @keydown.enter.prevent="enterPrice(i)"></td>
+ <td data-label="الخصم"><input type="number" class="line-discount" step="0.01" min="0" :name="`lines[${i}][discount]`" x-model="r.discount" @input="mirror()" @keydown.enter.prevent="enterDiscount(i)"></td>
+ <td class="n" data-label="الإجمالي" x-text="fmt((+r.qty||0)*(+r.price||0)-(+r.discount||0))"></td><td data-label=""><button type="button" class="btn light sm" @click="del(i)">✕</button></td></tr></template>
 </tbody></table><button type="button" class="btn light sm" @click="add()">+ صنف</button></div>
 <datalist id="item-options">@foreach($items as $it)<option value="{{ $it->name }}"></option>@endforeach</datalist>
 
