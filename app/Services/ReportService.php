@@ -188,28 +188,6 @@ class ReportService
         ];
     }
 
-    /** تفصيل حركة الصنف: مشتريات / مردودات مشتريات / مبيعات / مردودات مبيعات */
-    public function itemDetail(Item $item, string $from, string $to): array
-    {
-        $card = $this->itemCard($item, $from, $to);
-        $secs = [];
-        foreach (['purchase' => 'مشتريات الصنف', 'sale' => 'مبيعات الصنف', 'sreturn' => 'مردودات مبيعات الصنف', 'preturn' => 'مردودات مشتريات الصنف'] as $type => $title) {
-            $invs = Invoice::with(['party', 'lines', 'warehouse'])->where('type', $type)->where('status', 'posted')
-                ->whereBetween('date', [$from, $to])->whereHas('lines', fn ($q) => $q->where('item_id', $item->id))->orderBy('date')->orderBy('no')->get();
-            $rows = [];
-            foreach ($invs as $i) {
-                foreach ($i->lines->where('item_id', $item->id) as $l) {
-                    $rows[] = ['inv' => $i, 'qty' => (float) $l->qty, 'price' => (float) $l->price, 'disc' => (float) $l->discount, 'total' => $l->total()];
-                }
-            }
-            if ($rows) {
-                $secs[] = ['type' => $type, 'title' => $title, 'rows' => $rows, 'qty' => array_sum(array_column($rows, 'qty')), 'total' => round(array_sum(array_column($rows, 'total')), 2)];
-            }
-        }
-
-        return ['item' => $item, 'open' => $card['open'], 'close' => $card['close'], 'sections' => $secs];
-    }
-
     public function stockBalances(?int $warehouseId = null): array
     {
         $stocks = Stock::with(['item', 'warehouse'])->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))->get();

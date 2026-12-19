@@ -129,14 +129,33 @@ class MasterController extends Controller
     public function items(Request $request, StockService $stock)
     {
         $q = trim((string) $request->query('q'));
-        $items = Item::orderByRaw('CAST(code AS UNSIGNED)')
+        $warehouses = Warehouse::where('is_trade', false)->orderByRaw('CAST(code AS UNSIGNED)')->get();
+        $warehouseId = $request->query('warehouse_id');
+        $warehouseId = is_scalar($warehouseId) && ctype_digit((string) $warehouseId) ? (int) $warehouseId : null;
+        if (! $warehouses->contains('id', $warehouseId)) {
+            $warehouseId = null;
+        }
+
+        $items = Item::query()
+            ->when($warehouseId, fn ($query) => $query->whereHas('stocks', fn ($query) => $query->where('warehouse_id', $warehouseId)))
+            ->orderByRaw('CAST(code AS UNSIGNED)')
             ->when($q !== '', fn ($query) => $query->where(fn ($query) => $query->where('code', $q)->orWhere('name', 'like', "%{$q}%")))
             ->get()
-            ->each(fn ($i) => $i->total_qty = $stock->qty($i->id));
+            ->each(fn ($i) => $i->total_qty = $stock->qty($i->id, $warehouseId));
+
+        $itemSuggestions = Item::query()
+            ->when($warehouseId, fn ($query) => $query->whereHas('stocks', fn ($query) => $query->where('warehouse_id', $warehouseId)))
+            ->orderByRaw('CAST(code AS UNSIGNED)')
+            ->get(['id', 'name', 'code'])
+            ->map(fn ($item) => ['id' => $item->id, 'name' => $item->name, 'code' => (string) $item->code])
+            ->values();
 
         return view('items.index', [
             'items' => $items,
-            'warehouses' => Warehouse::where('is_trade', false)->orderByRaw('CAST(code AS UNSIGNED)')->get(),
+            'warehouses' => $warehouses,
+            'selectedWarehouseId' => $warehouseId,
+            'q' => $q,
+            'itemSuggestions' => $itemSuggestions,
         ]);
     }
 

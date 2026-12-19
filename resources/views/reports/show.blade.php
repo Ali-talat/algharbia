@@ -3,7 +3,7 @@
 @php
  $num = fn($n,$d=2)=>rtrim(rtrim(number_format((float)$n,$d,'.',''),'0'),'.');
  $qty = fn($n)=>rtrim(rtrim(number_format((float)$n,3),'0'),'.')?:'0';
- $dated = in_array($key,['party_statement','item_card','item_detail','sales','purchases','treasury_statement']);
+ $dated = in_array($key,['party_statement','item_card','sales','purchases','treasury_statement']);
 @endphp
 <div class="top"><h2>{{ $title }}</h2><div class="noprint"><a class="btn light" href="{{ route('reports') }}">كل التقارير</a> @if($run && $key==='party_statement' && $data)<a class="btn light" href="{{ route('reports.party-statement.pdf', ['party_id' => $q['party_id'], 'from' => $from, 'to' => $to]) }}">تنزيل PDF</a>@endif @if($run && $key==='item_card' && $data)<a class="btn light" href="{{ route('reports.item-card.pdf', ['item_id' => $q['item_id'], 'from' => $from, 'to' => $to, 'warehouse_id' => $q['warehouse_id'] ?? null]) }}">تنزيل PDF</a>@endif @if($run)<button class="btn light" type="button" onclick="window.print()">طباعة</button>@endif</div></div>
 <form class="card noprint {{ $key === 'party_statement' ? 'party-statement-filter' : '' }} {{ $key === 'stock_balances' ? 'inventory-filter' : '' }} {{ $key === 'item_card' ? 'item-card-filter' : '' }} {{ $key === 'treasury_statement' ? 'treasury-statement-filter' : '' }} {{ $key === 'book_totals' ? 'book-totals-filter' : '' }}" method="get"><input type="hidden" name="run" value="1">
@@ -38,8 +38,6 @@
     <div class="party-options" id="item-report-options" role="listbox" hidden></div>
   </div>
 </label>
-@elseif($key==='item_detail')
-<label>الصنف<select name="item_id" required><option value="">— اختر —</option>@foreach($items as $i)<option value="{{ $i->id }}" @selected(($q['item_id']??'')==$i->id)>{{ $i->name }} ({{ $i->code }})</option>@endforeach</select></label>
 @endif
 @if(in_array($key,['stock_balances','item_card']))<label>المخزن<select name="warehouse_id"><option value="">كل المخازن</option>@foreach($warehouses->where('is_trade', false) as $w)<option value="{{ $w->id }}" @selected(($q['warehouse_id']??'')==$w->id)>{{ $w->name }}</option>@endforeach</select></label>@endif
 @if($key==='book_totals')
@@ -168,15 +166,6 @@
    <div><span>الرصيد آخر المدة</span><strong>{{ $qty($data['close']) }} {{ $data['item']->unit }}</strong></div>
    <div><span>الرصيد المتاح الآن</span><strong>{{ $qty($data['available']) }} {{ $data['item']->unit }}</strong></div>
  </div>
- @break
-@case('item_detail')
- <div class="cards"><div><b>الصنف</b>{{ $data['item']->name }}</div><div><b>رصيد أول المدة</b>{{ $qty($data['open']) }}</div><div><b>رصيد آخر المدة</b>{{ $qty($data['close']) }}</div></div>
- @php $first = null; @endphp
- @foreach($data['sections'] as $s)@php $side = in_array($s['type'],['purchase','preturn']) ? 'p' : 's'; @endphp
- @if($first!==null && $first!==$side)<div style="height:4px;background:linear-gradient(90deg,#2e7d52,#1f5f8b);border-radius:4px;margin:22px 0"></div>@endif @php $first = $side; @endphp
- <div class="card"><table><tr class="sec {{ $side==='s'?'blue':'' }}"><td colspan="6">{{ $s['title'] }}</td></tr><tr><th>فاتورة</th><th>تاريخ</th><th class="n">كمية</th><th class="n">سعر</th><th class="n">خصم</th><th class="n">إجمالي</th></tr>
- @foreach($s['rows'] as $r)<tr><td>{{ $r['inv']->party->name }} — {{ $r['inv']->no }}</td><td>{{ $r['inv']->date->format('d/m/Y') }}</td><td class="n">{{ $qty($r['qty']) }}</td><td class="n">{{ $num($r['price']) }}</td><td class="n">{{ $num($r['disc']) }}</td><td class="n">{{ $num($r['total']) }}</td></tr>@endforeach
- <tr class="sum"><td colspan="2">إجمالي {{ $s['title'] }}</td><td class="n">{{ $qty($s['qty']) }}</td><td></td><td></td><td class="n">{{ $num($s['total']) }}</td></tr></table></div>@endforeach
  @break
 @case('stock_balances')
  @php $stockWarehouse = $warehouses->firstWhere('id', (int) ($q['warehouse_id'] ?? 0)); @endphp

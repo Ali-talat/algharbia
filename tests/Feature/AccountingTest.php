@@ -143,6 +143,15 @@ class AccountingTest extends TestCase
         $otherWarehouse = Warehouse::create(['code' => '999', 'name' => 'مخزن إضافي']);
         Stock::where('item_id', $item->id)->where('warehouse_id', $this->raw->id)->update(['qty' => 12]);
         Stock::create(['item_id' => $item->id, 'warehouse_id' => $otherWarehouse->id, 'qty' => 3]);
+        $this->post(route('items.store'), [
+            'name' => 'صنف خاص بالمخزن الخام',
+            'category' => 'اختبار',
+            'unit' => 'كجم',
+            'min_qty' => 0,
+            'warehouse_id' => $this->raw->id,
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $rawOnlyItem = Item::where('name', 'صنف خاص بالمخزن الخام')->firstOrFail();
+        Stock::where('item_id', $rawOnlyItem->id)->where('warehouse_id', $this->raw->id)->update(['qty' => 7]);
 
         $allWarehouses = collect(app(ReportService::class)->stockBalances());
         $allItemStock = $allWarehouses->first(fn ($stock) => $stock->item_id === $item->id);
@@ -154,7 +163,37 @@ class AccountingTest extends TestCase
         $this->assertNotNull($selectedItemStock);
         $this->assertEquals(12, $selectedItemStock->qty);
 
-        $this->get(route('items'))->assertOk()->assertSee('اختر المخزن');
+        $this->get(route('items'))
+            ->assertOk()
+            ->assertSee('اختر المخزن')
+            ->assertSee('صنف اختبار المخزن')
+            ->assertSee('صنف خاص بالمخزن الخام')
+            ->assertSee('15');
+        $this->get(route('items', ['warehouse_id' => $this->raw->id]))
+            ->assertOk()
+            ->assertSee('صنف خاص بالمخزن الخام')
+            ->assertSee('12')
+            ->assertSee('7');
+        $this->get(route('items', ['warehouse_id' => $otherWarehouse->id]))
+            ->assertOk()
+            ->assertSee('صنف اختبار المخزن')
+            ->assertSee('3')
+            ->assertDontSee('صنف خاص بالمخزن الخام');
+        $this->get(route('items', ['q' => 'صنف خاص']))
+            ->assertOk()
+            ->assertSee('صنف خاص بالمخزن الخام')
+            ->assertDontSee('صنف اختبار المخزن');
+        $this->get(route('items', ['q' => (string) $item->code, 'warehouse_id' => $this->raw->id]))
+            ->assertOk()
+            ->assertSee($item->name)
+            ->assertDontSee('صنف خاص بالمخزن الخام');
+        $this->get(route('items', ['warehouse_id' => $this->raw->id]))
+            ->assertOk()
+            ->assertSee('items-search-combobox', false)
+            ->assertSee('items-search-options', false)
+            ->assertSee('role="combobox"', false)
+            ->assertSee('لا توجد أصناف مطابقة')
+            ->assertSee($item->name);
         $this->get(route('reports.show', ['key' => 'stock_balances', 'run' => 1, 'warehouse_id' => $this->raw->id]))
             ->assertOk()
             ->assertSee('الرصيد المتاح')
@@ -485,8 +524,6 @@ class AccountingTest extends TestCase
         $this->assertEquals(1200, $card['rows'][1]['total']);
         $st = app(ReportService::class)->partyStatement($this->client, '2026-10-01', '2026-10-31');
         $this->assertEquals(0.0, $st['end']); // بيع نقدي بالكامل
-        $d = app(ReportService::class)->itemDetail($this->corn, '2026-10-01', '2026-10-31');
-        $this->assertCount(2, $d['sections']);
         $this->get(route('reports.show', ['key' => 'item_card', 'run' => 1, 'item_id' => $this->corn->id, 'from' => '2026-10-01', 'to' => '2026-10-31']))
             ->assertOk()
             ->assertSee('الرصيد المتاح الآن')
@@ -671,8 +708,6 @@ class AccountingTest extends TestCase
         ], array_column($card['rows'], 'section'));
         $this->assertSame([1000.0, 910.0, 1020.0, 1010.0], array_column($card['rows'], 'bal'));
         $this->assertSame(910.0, $card['close']);
-        $details = app(ReportService::class)->itemDetail($this->corn, '2026-10-01', '2026-10-31');
-        $this->assertSame(['purchase', 'sale', 'sreturn', 'preturn'], array_column($details['sections'], 'type'));
     }
 
     public function test_transfer_moves_money_between_treasuries(): void
@@ -711,10 +746,11 @@ class AccountingTest extends TestCase
     {
         $this->purchase(1000, 10);
         $s = $this->sale(10, 10);
+        $this->get('/reports/item_detail')->assertNotFound();
         foreach (['/', '/parties', '/items', '/warehouses', '/treasuries', '/vouchers/receipt', '/vouchers/payment', '/users',
             '/invoices/list/sales', '/invoices/list/purchases', '/invoices/new/sale', '/invoices/new/purchase', '/invoices/new/scredit', '/invoices/'.$s->id, '/invoices/'.$s->id.'/edit', '/reports',
             '/reports/party_statement?run=1&party_id='.$this->client->id, '/reports/party_balances?run=1', '/reports/item_card?run=1&item_id='.$this->corn->id,
-            '/reports/item_detail?run=1&item_id='.$this->corn->id, '/reports/stock_balances?run=1', '/reports/book_totals?run=1&from_no=1&to_no=25&warehouse_id='.$this->raw->id,
+            '/reports/stock_balances?run=1', '/reports/book_totals?run=1&from_no=1&to_no=25&warehouse_id='.$this->raw->id,
             '/reports/sales?run=1', '/reports/treasury_statement?run=1&treasury_id='.$this->main->id, '/reports/modified_invoices?run=1'] as $url) {
             $this->get($url)->assertOk();
         }
@@ -902,20 +938,39 @@ class AccountingTest extends TestCase
     {
         $unpricedSale = $this->sale(2, 0);
         $pricedSale = $this->sale(2, 10);
+        $outsideRangeSale = $this->sale(2, 0, ['date' => '2026-09-30']);
         $unpricedPurchase = $this->purchase(2, 0);
         $pricedPurchase = $this->purchase(2, 10);
+        $outsideRangePurchase = $this->purchase(2, 0, ['date' => '2026-09-30']);
 
-        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'sale', 'unpriced' => 1]))
+        $dateRange = ['from' => '2026-10-01', 'to' => '2026-10-31'];
+        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'sale', 'unpriced' => 1] + $dateRange))
             ->assertOk()
             ->assertSee('فواتير المبيعات غير المسعرة')
             ->assertSee('<td>'.$unpricedSale->no.'</td>', false)
-            ->assertDontSee('<td>'.$pricedSale->no.'</td>', false);
+            ->assertDontSee('<td>'.$pricedSale->no.'</td>', false)
+            ->assertDontSee('<td>'.$outsideRangeSale->no.'</td>', false);
 
-        $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'purchase', 'unpriced' => 1]))
+        $this->get(route('invoices.index', ['side' => 'purchases', 'type' => 'purchase', 'unpriced' => 1] + $dateRange))
             ->assertOk()
             ->assertSee('فواتير المشتريات غير المسعرة')
             ->assertSee('<td>'.$unpricedPurchase->no.'</td>', false)
-            ->assertDontSee('<td>'.$pricedPurchase->no.'</td>', false);
+            ->assertDontSee('<td>'.$pricedPurchase->no.'</td>', false)
+            ->assertDontSee('<td>'.$outsideRangePurchase->no.'</td>', false);
+    }
+
+    public function test_unpriced_invoice_list_defaults_to_current_month_and_shows_date_filters(): void
+    {
+        $currentMonthInvoice = $this->sale(2, 0, ['date' => now()->startOfMonth()->toDateString()]);
+        $previousMonthInvoice = $this->sale(2, 0, ['date' => now()->subMonth()->toDateString()]);
+
+        $this->get(route('invoices.index', ['side' => 'sales', 'type' => 'sale', 'unpriced' => 1]))
+            ->assertOk()
+            ->assertSee('name="from"', false)
+            ->assertSee('name="to"', false)
+            ->assertSee('value="'.now()->startOfMonth()->format('d/m/Y').'"', false)
+            ->assertSee('<td>'.$currentMonthInvoice->no.'</td>', false)
+            ->assertDontSee('<td>'.$previousMonthInvoice->no.'</td>', false);
     }
 
     public function test_receipt_and_payment_forms_have_searchable_party_selection(): void

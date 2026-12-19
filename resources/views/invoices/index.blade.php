@@ -5,7 +5,7 @@
     <h2>{{ $unpriced ? ($side === 'sales' ? 'فواتير المبيعات غير المسعرة' : 'فواتير المشتريات غير المسعرة') : ($side === 'sales' ? 'فواتير المبيعات' : 'فواتير المشتريات') }}</h2>
     <div class="noprint">
         @can($side === 'sales' ? 'sales.view' : 'purchases.view')
-            <a class="btn light" href="{{ route('invoices.export-list', ['side' => $side, 'type' => $type, 'q' => $q, 'unpriced' => $unpriced ? 1 : null]) }}">تنزيل PDF</a>
+            <a class="btn light" href="{{ route('invoices.export-list', ['side' => $side, 'type' => $type, 'q' => $q, 'unpriced' => $unpriced ? 1 : null, 'from' => $unpriced ? $from : null, 'to' => $unpriced ? $to : null]) }}">تنزيل PDF</a>
         @endcan
         @can($side === 'sales' ? 'sales.create' : 'purchases.create')
             <a class="btn" href="{{ route('invoices.create', $type) }}">+ {{ $T[$type]['one'] }} جديد</a>
@@ -17,11 +17,15 @@
         <a class="{{ $t === $type ? 'on' : '' }}" href="{{ route('invoices.index', ['side' => $side, 'type' => $t]) }}">{{ $T[$t]['list'] }}</a>
     @endforeach
 </div>
-<form class="card invoice-search-form" method="get">
+<form class="card invoice-search-form {{ $unpriced ? 'invoice-search-form--unpriced' : '' }}" method="get">
     <input type="hidden" name="type" value="{{ $type }}">
     @if($unpriced)<input type="hidden" name="unpriced" value="1">@endif
+    @if($unpriced)
+        <label>من تاريخ<x-date-input name="from" :value="$from" /></label>
+        <label>إلى تاريخ<x-date-input name="to" :value="$to" /></label>
+    @endif
     <input name="q" value="{{ $q }}" placeholder="بحث برقم المستند أو اسم / كود الطرف">
-    <button class="btn light" type="submit">بحث</button>
+    <button class="btn light" type="submit">{{ $unpriced ? 'تطبيق' : 'بحث' }}</button>
 </form>
 <section class="card invoice-list-card invoice-list--{{ $side }}">
     <div class="invoice-table-wrap">

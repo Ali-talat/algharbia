@@ -25,9 +25,10 @@ class InvoiceController extends Controller
         $type = in_array($r->query('type'), $types, true) ? $r->query('type') : $types[0];
         $q = trim((string) $r->query('q'));
         $unpriced = $r->boolean('unpriced') && in_array($type, ['purchase', 'sale'], true);
-        $list = $this->invoiceList($type, $q, $unpriced)->paginate(25)->withQueryString();
+        [$from, $to] = $this->unpricedDateRange($r, $unpriced);
+        $list = $this->invoiceList($type, $q, $unpriced, $from, $to)->paginate(25)->withQueryString();
 
-        return view('invoices.index', compact('side', 'types', 'type', 'list', 'q', 'unpriced'));
+        return view('invoices.index', compact('side', 'types', 'type', 'list', 'q', 'unpriced', 'from', 'to'));
     }
 
     public function exportListPdf(Request $r, string $side, PdfExport $pdf)
@@ -37,7 +38,8 @@ class InvoiceController extends Controller
         $type = in_array($r->query('type'), $types, true) ? $r->query('type') : $types[0];
         $q = trim((string) $r->query('q'));
         $unpriced = $r->boolean('unpriced') && in_array($type, ['purchase', 'sale'], true);
-        $invoices = $this->invoiceList($type, $q, $unpriced)->get();
+        [$from, $to] = $this->unpricedDateRange($r, $unpriced);
+        $invoices = $this->invoiceList($type, $q, $unpriced, $from, $to)->get();
         $title = $unpriced
             ? ($side === 'sales' ? 'فواتير المبيعات غير المسعرة' : 'فواتير المشتريات غير المسعرة')
             : Invoice::TYPES[$type]['list'];
@@ -125,12 +127,39 @@ class InvoiceController extends Controller
         return $r->except(['_token', '_method']);
     }
 
-    private function invoiceList(string $type, string $q, bool $unpriced = false)
+    private function unpricedDateRange(Request $request, bool $unpriced): array
+    {
+        if (! $unpriced) {
+            return [null, null];
+        }
+
+        $rules = [
+            'from' => 'nullable|date_format:Y-m-d',
+            'to' => 'nullable|date_format:Y-m-d',
+        ];
+        if ($request->filled('from') && $request->filled('to')) {
+            $rules['to'] .= '|after_or_equal:from';
+        }
+        $dates = $request->validate($rules);
+        $from = $dates['from'] ?? null;
+        $to = $dates['to'] ?? null;
+
+        if (! $from && ! $to) {
+            $from = now()->startOfMonth()->toDateString();
+            $to = now()->toDateString();
+        }
+
+        return [$from, $to];
+    }
+
+    private function invoiceList(string $type, string $q, bool $unpriced = false, ?string $from = null, ?string $to = null)
     {
         return Invoice::with(['party', 'warehouse', 'lines'])->where('type', $type)
             ->when($unpriced, fn ($query) => $query
                 ->where('status', 'posted')
-                ->whereHas('lines', fn ($lines) => $lines->where('price', '<=', 0)))
+                ->whereHas('lines', fn ($lines) => $lines->where('price', '<=', 0))
+                ->when($from, fn ($query) => $query->whereDate('date', '>=', $from))
+                ->when($to, fn ($query) => $query->whereDate('date', '<=', $to)))
             ->when($q !== '', fn ($x) => $x->where(fn ($y) => $y->where('no', $q)->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('code', $q))))
             ->orderByDesc('no');
     }

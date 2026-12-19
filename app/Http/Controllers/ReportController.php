@@ -16,7 +16,7 @@ class ReportController extends Controller
 {
     public const GROUPS = [
         'الحسابات' => ['party_statement' => 'كشف حساب عميل / مورد', 'party_balances' => 'أرصدة العملاء والموردين'],
-        'المخازن والأصناف' => ['item_card' => 'حركة صنف', 'item_detail' => 'تفصيل حركة الصنف', 'stock_balances' => 'جرد المخازن'],
+        'المخازن والأصناف' => ['item_card' => 'حركة صنف', 'stock_balances' => 'جرد المخازن'],
         'المبيعات والمشتريات' => ['sales' => 'تقرير المبيعات', 'purchases' => 'تقرير المشتريات'],
         'الخزائن' => ['treasury_statement' => 'كشف حركة خزينة'],
         'الرقابة' => ['modified_invoices' => 'الفواتير المعدّلة'],
@@ -196,7 +196,6 @@ class ReportController extends Controller
                 'party_statement' => ($p = Party::find($r->query('party_id'))) ? $svc->partyStatement($p, $from, $to) : null,
                 'party_balances' => $svc->partyBalances(),
                 'item_card' => ($i = Item::find($r->query('item_id'))) ? $svc->itemCard($i, $from, $to, $r->query('warehouse_id') ?: null) : null,
-                'item_detail' => ($i = Item::find($r->query('item_id'))) ? $svc->itemDetail($i, $from, $to) : null,
                 'stock_balances' => $svc->stockBalances($r->query('warehouse_id') ?: null),
                 'book_totals' => ($r->query('to_no') >= $r->query('from_no') && $r->query('from_no') >= 1) ? $svc->bookTotals($wh, (int) $r->query('from_no'), (int) $r->query('to_no')) : null,
                 'sales' => $svc->invoicesReport('sale', $from, $to),
