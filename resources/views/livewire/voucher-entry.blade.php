@@ -141,7 +141,7 @@
             @if($editingVoucherId)
                 <button type="button" class="btn light" wire:click="cancelEdit">إلغاء التعديل</button>
             @endif
-            <button type="submit" class="btn voucher-save-button" wire:loading.attr="disabled">
+            <button type="submit" class="btn voucher-save-button" wire:loading.attr="disabled" wire:target="store">
                 {{ $editingVoucherId ? 'حفظ التعديلات' : 'حفظ المستند' }}
             </button>
         </div>

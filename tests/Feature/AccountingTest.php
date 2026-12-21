@@ -165,6 +165,8 @@ class AccountingTest extends TestCase
 
         $this->get(route('items'))
             ->assertOk()
+            ->assertDontSee('name="category"', false)
+            ->assertDontSee('<th>الفئة</th>', false)
             ->assertSee('اختر المخزن')
             ->assertSee('صنف اختبار المخزن')
             ->assertSee('صنف خاص بالمخزن الخام')
@@ -198,6 +200,44 @@ class AccountingTest extends TestCase
             ->assertOk()
             ->assertSee('الرصيد المتاح')
             ->assertSee('صنف اختبار المخزن');
+    }
+
+    public function test_item_list_is_sorted_alphabetically_by_name(): void
+    {
+        Item::create(['code' => '910', 'name' => 'جيم صنف', 'unit' => 'كجم']);
+        Item::create(['code' => '909', 'name' => 'ألف صنف', 'unit' => 'كجم']);
+        Item::create(['code' => '908', 'name' => 'باء صنف', 'unit' => 'كجم']);
+
+        $html = $this->get(route('items'))->assertOk()->getContent();
+        $namePositions = array_map(
+            fn ($name) => strpos($html, $name),
+            ['ألف صنف', 'باء صنف', 'جيم صنف']
+        );
+        $sortedPositions = $namePositions;
+        sort($sortedPositions);
+
+        $this->assertSame($sortedPositions, $namePositions);
+    }
+
+    public function test_stock_balances_are_sorted_alphabetically_by_item_name(): void
+    {
+        $items = [
+            Item::create(['code' => '910', 'name' => 'جيم جرد اختبار', 'unit' => 'كجم']),
+            Item::create(['code' => '909', 'name' => 'ألف جرد اختبار', 'unit' => 'كجم']),
+            Item::create(['code' => '908', 'name' => 'باء جرد اختبار', 'unit' => 'كجم']),
+        ];
+
+        foreach ($items as $item) {
+            Stock::create(['item_id' => $item->id, 'warehouse_id' => $this->raw->id, 'qty' => 1]);
+        }
+
+        $names = collect(app(ReportService::class)->stockBalances($this->raw->id))
+            ->pluck('item.name')
+            ->filter(fn ($name) => str_contains($name, 'جرد اختبار'))
+            ->values()
+            ->all();
+
+        $this->assertSame(['ألف جرد اختبار', 'باء جرد اختبار', 'جيم جرد اختبار'], $names);
     }
 
     public function test_sale_beyond_stock_is_allowed_but_warns(): void
@@ -286,6 +326,8 @@ class AccountingTest extends TestCase
 
         $this->get(route('invoices.show', $invoice))
             ->assertOk()
+            ->assertSee('invoice-printable', false)
+            ->assertSee('print-document-title', false)
             ->assertSee('أضافها')
             ->assertSee($creator->name)
             ->assertSee('تاريخ الإضافة: '.$createdAt)
@@ -388,6 +430,51 @@ class AccountingTest extends TestCase
             ->assertSee('party-balance-total--credit', false);
     }
 
+    public function test_party_list_orders_by_activity_count_then_latest_activity(): void
+    {
+        $moreActive = Party::create(['code' => '900', 'name' => 'جهة نشاط كثير']);
+        $recent = Party::create(['code' => '901', 'name' => 'جهة نشاط حديث']);
+        $older = Party::create(['code' => '902', 'name' => 'جهة نشاط أقدم']);
+        $inactive = Party::create(['code' => '903', 'name' => 'جهة بلا نشاط']);
+
+        foreach ([
+            [$moreActive, '2026-12-01 10:00:00', 'invoice'],
+            [$moreActive, '2026-12-02 10:00:00', 'voucher'],
+            [$recent, '2026-12-20 10:00:00', 'invoice'],
+            [$older, '2026-12-10 10:00:00', 'invoice'],
+        ] as [$party, $activityAt, $type]) {
+            if ($type === 'invoice') {
+                Invoice::create([
+                    'type' => 'sale',
+                    'no' => 9100 + $party->id + (int) substr($activityAt, 8, 2),
+                    'date' => substr($activityAt, 0, 10),
+                    'party_id' => $party->id,
+                    'warehouse_id' => $this->raw->id,
+                    'payment_type' => 'credit',
+                    'created_at' => $activityAt,
+                    'updated_at' => $activityAt,
+                ]);
+            } else {
+                Voucher::create([
+                    'type' => 'receipt',
+                    'no' => 9200 + $party->id,
+                    'date' => substr($activityAt, 0, 10),
+                    'party_id' => $party->id,
+                    'treasury_id' => $this->main->id,
+                    'amount' => 10,
+                    'pay_method' => 'cash',
+                    'created_at' => $activityAt,
+                    'updated_at' => $activityAt,
+                ]);
+            }
+        }
+
+        $html = $this->get(route('parties'))->assertOk()->getContent();
+        $this->assertTrue(strpos($html, $moreActive->name) < strpos($html, $recent->name));
+        $this->assertTrue(strpos($html, $recent->name) < strpos($html, $older->name));
+        $this->assertTrue(strpos($html, $older->name) < strpos($html, $inactive->name));
+    }
+
     public function test_cheque_affects_treasury_only_when_cleared(): void
     {
         $before = $this->main->balance();
@@ -416,6 +503,30 @@ class AccountingTest extends TestCase
 
         $this->inv()->cancel($p, 'إلغاء');
         $this->assertSame('cancelled', $sale->fresh()->status);
+    }
+
+    public function test_purchase_viewer_shows_reference_and_linked_sale_number_for_trade_warehouses(): void
+    {
+        $farm = Warehouse::where('name', 'مخزن المزارع')->firstOrFail();
+
+        foreach ([$this->trade, $farm] as $warehouse) {
+            $reference = 'مرجع-'.$warehouse->code;
+            $purchase = $this->inv()->create([
+                'type' => 'purchase',
+                'date' => '2026-10-05',
+                'party_id' => $this->supplier->id,
+                'warehouse_id' => $warehouse->id,
+                'ref_no' => $reference,
+                'lines' => [$this->line(200, 10)],
+                'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(200, 12)]],
+            ]);
+            $sale = $purchase->children()->where('type', 'sale')->firstOrFail();
+
+            Livewire::test(DocumentViewer::class)
+                ->call('openDocument', 'invoice', $purchase->id)
+                ->assertSee($reference)
+                ->assertSee('مرتبط بها فاتورة بيع رقم '.$sale->no);
+        }
     }
 
     public function test_farm_warehouse_uses_trade_purchase_behavior(): void
@@ -530,6 +641,8 @@ class AccountingTest extends TestCase
             ->assertSee($this->supplier->name)
             ->assertSee($this->client->name)
             ->assertSee('item-card-ending', false)
+            ->assertSee('report-printable', false)
+            ->assertSee('print-document-title', false)
             ->assertSee('item-card-preview-button', false)
             ->assertSee('item-report-search', false)
             ->assertSee('<th class="n">الإجمالي</th>', false)

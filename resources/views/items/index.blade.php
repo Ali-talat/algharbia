@@ -21,9 +21,6 @@
         <label>اسم الصنف
             <input name="name" value="{{ old('name') }}" placeholder="اكتب اسم الصنف" required>
         </label>
-        <label>الفئة
-            <input name="category" value="{{ old('category', 'خامات أعلاف') }}" placeholder="مثال: خامات أعلاف">
-        </label>
         <label>الوحدة
             <input name="unit" value="{{ old('unit', 'كجم') }}" placeholder="مثال: كجم" required>
         </label>
@@ -85,7 +82,6 @@
                 <tr>
                     <th>الكود</th>
                     <th>اسم الصنف</th>
-                    <th>الفئة</th>
                     <th>الوحدة</th>
                     <th class="n">الرصيد المتاح</th>
                     <th class="n">حد الطلب</th>
@@ -97,7 +93,6 @@
                     <tr>
                         <td><span class="items-code">{{ $item->code }}</span></td>
                         <td class="items-name">{{ $item->name }}</td>
-                        <td>{{ $item->category ?: '—' }}</td>
                         <td>{{ $item->unit }}</td>
                         <td class="n items-quantity">{{ rtrim(rtrim(number_format($item->total_qty, 3, '.', ','), '0'), '.') }}</td>
                         <td class="n">{{ rtrim(rtrim(number_format((float) $item->min_qty, 3, '.', ','), '0'), '.') }}</td>
@@ -106,7 +101,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td class="items-empty" colspan="7">لا توجد أصناف مسجلة حتى الآن.</td></tr>
+                    <tr><td class="items-empty" colspan="6">لا توجد أصناف مسجلة حتى الآن.</td></tr>
                 @endforelse
             </tbody>
         </table>

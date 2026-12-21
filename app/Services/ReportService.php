@@ -201,7 +201,7 @@ class ReportService
             })->values();
         }
 
-        return $stocks->sortBy(fn ($stock) => (int) $stock->item->code)->values()->all();
+        return $stocks->sortBy(fn ($stock) => mb_strtolower($stock->item->name))->values()->all();
     }
 
     /** تجميع كميات المبيعات من مخزن بين رقمي إذن (لمطابقة دفتر الأذون الورقي) */

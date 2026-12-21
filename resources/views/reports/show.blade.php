@@ -50,6 +50,8 @@
 
 @if($run && !$data && $key!=='modified_invoices')<div class="err">أكمل البيانات المطلوبة (الطرف / الصنف / الخزينة / نطاق الأرقام).</div>@endif
 @if($run && $data)
+<div class="printable report-printable">
+ <h1 class="print-document-title">{{ $title }}</h1>
 @switch($key)
 @case('party_statement')
  <div class="party-statement-header">
@@ -225,6 +227,7 @@
  <div class="card"><table><tr><th>الفاتورة</th><th>الطرف</th><th>المستخدم</th><th>الوقت</th><th>ملاحظة</th></tr>@foreach($data as $r)<tr><td>@if($r['invoice'])<a href="{{ route('invoices.show',$r['invoice']) }}">{{ $r['invoice']->title() }}</a>@endif</td><td>{{ $r['invoice']?->party->name }}</td><td>{{ $r['log']->user?->name }}</td><td>{{ $r['log']->created_at->format('d/m/Y H:i') }}</td><td>{{ $r['log']->note }}</td></tr>@endforeach</table></div>
  @break
 @endswitch
+</div>
 @endif
 @push('scripts')
 @if($key === 'party_statement')

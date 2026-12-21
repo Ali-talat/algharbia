@@ -89,6 +89,16 @@ class MasterController extends Controller
             ->when($q !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('name', 'like', "%{$q}%")
                 ->orWhere('code', $q)))
+            ->withCount(['invoices', 'vouchers'])
+            ->withMax('invoices as latest_invoice_activity', 'updated_at')
+            ->withMax('vouchers as latest_voucher_activity', 'updated_at')
+            ->orderByRaw('(invoices_count + vouchers_count) DESC')
+            ->orderByRaw('CASE
+                WHEN latest_invoice_activity IS NULL THEN latest_voucher_activity
+                WHEN latest_voucher_activity IS NULL THEN latest_invoice_activity
+                WHEN latest_invoice_activity >= latest_voucher_activity THEN latest_invoice_activity
+                ELSE latest_voucher_activity
+            END DESC')
             ->orderByRaw('CAST(code AS UNSIGNED)')
             ->paginate(25)
             ->withQueryString();
@@ -138,6 +148,7 @@ class MasterController extends Controller
 
         $items = Item::query()
             ->when($warehouseId, fn ($query) => $query->whereHas('stocks', fn ($query) => $query->where('warehouse_id', $warehouseId)))
+            ->orderBy('name')
             ->orderByRaw('CAST(code AS UNSIGNED)')
             ->when($q !== '', fn ($query) => $query->where(fn ($query) => $query->where('code', $q)->orWhere('name', 'like', "%{$q}%")))
             ->get()

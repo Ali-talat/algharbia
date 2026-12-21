@@ -43,7 +43,7 @@ class DocumentViewer extends Component
 
     private function openInvoice(int $id): void
     {
-        $invoice = Invoice::with(['party', 'warehouse', 'treasury', 'lines.item', 'creator'])
+        $invoice = Invoice::with(['party', 'warehouse', 'treasury', 'lines.item', 'creator', 'children'])
             ->findOrFail($id);
         $resource = in_array($invoice->type, ['purchase', 'preturn', 'pdebit'], true) ? 'purchases' : 'sales';
         abort_unless(auth()->user()?->can("{$resource}.view"), 403, 'ليس لديك صلاحية لعرض هذا المستند.');
@@ -60,6 +60,9 @@ class DocumentViewer extends Component
             ->map(fn ($invoiceId) => (int) $invoiceId)
             ->all();
         $index = array_search($invoice->id, $ids, true);
+        $linkedSale = $invoice->type === 'purchase'
+            ? $invoice->children->firstWhere('type', 'sale')
+            : null;
 
         $this->document = [
             'kind' => 'invoice',
@@ -79,6 +82,7 @@ class DocumentViewer extends Component
             'treasury' => $invoice->treasury?->name,
             'paid' => number_format((float) $invoice->paid_amount, 2),
             'ref' => $invoice->ref_no,
+            'linkedSaleNo' => $linkedSale?->no,
             'total' => number_format($invoice->total(), 2),
             'discount' => number_format((float) $invoice->discount, 2),
             'status' => $invoice->status,
