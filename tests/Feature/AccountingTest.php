@@ -525,7 +525,13 @@ class AccountingTest extends TestCase
             Livewire::test(DocumentViewer::class)
                 ->call('openDocument', 'invoice', $purchase->id)
                 ->assertSee($reference)
-                ->assertSee('مرتبط بها فاتورة بيع رقم '.$sale->no);
+                ->assertSee('مرتبط بها فاتورة بيع رقم '.$sale->no)
+                ->assertSee(route('invoices.show', $sale), false);
+
+            Livewire::test(DocumentViewer::class)
+                ->call('openDocument', 'invoice', $sale->id)
+                ->assertSee('مرتبطة بفاتورة الشراء رقم '.$purchase->no)
+                ->assertSee(route('invoices.show', $purchase), false);
         }
     }
 

@@ -22,11 +22,16 @@
                         @if($document['editor'])
                             <div><strong>عدلها</strong> {{ $document['editor'] }}<small class="voucher-audit-date">تاريخ آخر تعديل: {{ $document['editedAt'] }}</small></div>
                         @endif
-                        @if($document['ref'] || $document['linkedSaleNo'])
+                        @if($document['ref'] || $document['linkedSaleNo'] || $document['linkedPurchaseNo'])
                             <div>
-                                <b>الرقم المرجعي</b>{{ $document['ref'] ?: '—' }}
+                                <b>الرقم المرجعي</b>
+                                @if($document['linkedPurchaseNo'])
+                                    <a class="linked-invoice-reference" href="{{ $document['linkedPurchaseUrl'] }}">{{ $document['ref'] ?: 'مرتبطة بفاتورة شراء رقم '.$document['linkedPurchaseNo'] }}</a>
+                                @else
+                                    {{ $document['ref'] ?: '—' }}
+                                @endif
                                 @if($document['linkedSaleNo'])
-                                    <small class="linked-invoice-reference">مرتبط بها فاتورة بيع رقم {{ $document['linkedSaleNo'] }}</small>
+                                    <a class="linked-invoice-reference" href="{{ $document['linkedSaleUrl'] }}">مرتبط بها فاتورة بيع رقم {{ $document['linkedSaleNo'] }}</a>
                                 @endif
                             </div>
                         @endif

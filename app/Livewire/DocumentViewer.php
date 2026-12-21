@@ -43,7 +43,7 @@ class DocumentViewer extends Component
 
     private function openInvoice(int $id): void
     {
-        $invoice = Invoice::with(['party', 'warehouse', 'treasury', 'lines.item', 'creator', 'children'])
+        $invoice = Invoice::with(['party', 'warehouse', 'treasury', 'lines.item', 'creator', 'linked', 'children'])
             ->findOrFail($id);
         $resource = in_array($invoice->type, ['purchase', 'preturn', 'pdebit'], true) ? 'purchases' : 'sales';
         abort_unless(auth()->user()?->can("{$resource}.view"), 403, 'ليس لديك صلاحية لعرض هذا المستند.');
@@ -63,6 +63,7 @@ class DocumentViewer extends Component
         $linkedSale = $invoice->type === 'purchase'
             ? $invoice->children->firstWhere('type', 'sale')
             : null;
+        $linkedPurchase = $invoice->type === 'sale' ? $invoice->linked : null;
 
         $this->document = [
             'kind' => 'invoice',
@@ -83,6 +84,9 @@ class DocumentViewer extends Component
             'paid' => number_format((float) $invoice->paid_amount, 2),
             'ref' => $invoice->ref_no,
             'linkedSaleNo' => $linkedSale?->no,
+            'linkedSaleUrl' => $linkedSale ? route('invoices.show', $linkedSale) : null,
+            'linkedPurchaseNo' => $linkedPurchase?->no,
+            'linkedPurchaseUrl' => $linkedPurchase ? route('invoices.show', $linkedPurchase) : null,
             'total' => number_format($invoice->total(), 2),
             'discount' => number_format((float) $invoice->discount, 2),
             'status' => $invoice->status,
