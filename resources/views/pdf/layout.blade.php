@@ -16,6 +16,11 @@
         .muted { color: #60736c; font-size: 9pt; }
         .total { background-color: #edf7f3; font-weight: bold; }
         .heading { border-bottom: 1px solid #195448; padding-bottom: 8px; margin-bottom: 12px; }
+        .pdf-heading-table { width: 100%; border: 0; }
+        .pdf-heading-table td { border: 0; padding: 0; vertical-align: middle; }
+        .pdf-heading-logo { width: 44px; text-align: center; }
+        .pdf-heading-logo svg { width: 36px; height: 36px; display: block; margin: 2px auto; }
+        .pdf-heading-text { text-align: right; }
     </style>
 </head>
 <body>
@@ -23,9 +28,16 @@
         @yield('header')
     @else
         <div class="heading">
-            <h1>الغربية للدواجن</h1>
-            <h2>@yield('title')</h2>
-            <p class="muted">تاريخ التصدير: {{ now()->format('d/m/Y H:i') }}</p>
+            <table class="pdf-heading-table" dir="rtl">
+                <tr>
+                    <td class="pdf-heading-logo"><x-application-logo variant="pdf" /></td>
+                    <td class="pdf-heading-text">
+                        <h1>الغربية للدواجن</h1>
+                        <h2>@yield('title')</h2>
+                        <p class="muted">تاريخ التصدير: {{ now()->format('d/m/Y H:i') }}</p>
+                    </td>
+                </tr>
+            </table>
         </div>
     @endif
     @yield('content')

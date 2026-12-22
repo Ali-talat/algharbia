@@ -5,8 +5,15 @@
 @section('header')
 <div class="item-header">
     <div>
-        <strong class="item-company">شركة الغربية للدواجن</strong>
-        <h1>حركة صنف</h1>
+        <table class="item-brand" dir="rtl">
+            <tr>
+                <td class="item-brand-logo"><x-application-logo variant="pdf" /></td>
+                <td>
+                    <strong class="item-company">شركة الغربية للدواجن</strong>
+                    <h1>حركة صنف</h1>
+                </td>
+            </tr>
+        </table>
     </div>
     <div class="item-meta">
         <strong>{{ $data['item']->name }}</strong>
@@ -24,6 +31,10 @@
 @endphp
 <style>
     .item-header { width: 100%; margin-bottom: 10px; padding: 8px 10px; border-bottom: 2px solid #195448; }
+    .item-brand { border: 0; width: 100%; }
+    .item-brand td { border: 0; padding: 0; vertical-align: middle; }
+    .item-brand-logo { width: 44px; text-align: center; }
+    .item-brand-logo svg { width: 36px; height: 36px; display: block; margin: 0 auto; }
     .item-company { color: #167d69; font-size: 13pt; }
     .item-header h1 { margin: 3px 0 0; font-size: 16pt; }
     .item-meta { margin-top: 6px; color: #40564e; font-size: 9pt; }

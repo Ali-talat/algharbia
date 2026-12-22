@@ -10,7 +10,7 @@
 <main class="login-shell">
     <section class="login-card" aria-labelledby="login-title">
         <div class="login-brand">
-            <div class="login-mark" aria-hidden="true">غ</div>
+            <div class="login-mark"><x-application-logo /></div>
             <div>
                 <p class="login-kicker">النظام المحاسبي</p>
                 <h1 id="login-title">الغربية للدواجن</h1>

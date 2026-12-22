@@ -12,6 +12,7 @@
             <td class="company-block" align="center">
                 <table class="brand-table" dir="rtl">
                     <tr>
+                        <td class="brand-logo" align="center" style="width:44px;"><x-application-logo variant="pdf" /></td>
                         <td class="brand-name" align="right">
                             <div class="report-title" dir="rtl"><strong>كشف حساب</strong></div>
                             <div class="company-name" dir="rtl"><strong>شركة الغربية للدواجن</strong></div>
@@ -39,19 +40,21 @@
     $balanceSide = fn ($amount) => $amount > 0 ? 'مدين' : ($amount < 0 ? 'دائن' : 'متوازن');
 @endphp
 <style>
-    .statement-header { margin-bottom: 10px; }
+    .statement-header { margin-bottom: 6px; }
     .header-table { border-collapse: collapse; width: 100%; border: 0; }
-        .header-table > tbody > tr > td { border: 0; padding: 8px 10px; vertical-align: middle; }
+        .header-table > tbody > tr > td { border: 0; height: 62px; min-height: 62px; padding: 4px 8px; vertical-align: middle; }
         .company-block { width: 48%; background: #ffffff; color: #167d69; }
         .party-block { width: 52%; background: #f4f7f6; border: 1px solid #dfe7e3; }
         .brand-table { width: auto; margin: 0 auto; border-collapse: collapse; }
         .brand-table td { border: 0; padding: 0; }
+        .brand-logo { width: 44px; }
+        .brand-logo svg { width: 36px; height: 36px; display: block; margin: 0 auto; }
         .brand-name { width: auto; white-space: nowrap; direction: rtl; }
-        .report-title { color: #167d69; font-size: 15pt; font-weight: bold; margin-bottom: 4px; white-space: nowrap; direction: rtl; }
-        .company-name { color: #167d69; font-size: 13.5pt; font-weight: bold; line-height: 1.3; white-space: nowrap; direction: rtl; }
+        .report-title { color: #167d69; font-size: 15pt; font-weight: bold; margin-bottom: 2px; white-space: nowrap; direction: rtl; }
+        .company-name { color: #167d69; font-size: 13.5pt; font-weight: bold; line-height: 1.1; white-space: nowrap; direction: rtl; }
         .party-name { color: #167d69; font-size: 12pt; font-weight: bold; }
         .party-label { color: #60736c; font-weight: bold; }
-    .party-block div { font-size: 11pt; margin: 3px 0; }
+    .party-block div { font-size: 11pt; margin: 1px 0; }
     .label { color: #60736c; font-weight: bold; }
     .summary { border-collapse: separate; border-spacing: 5px 0; width: 100%; margin: 4px 0 10px; }
     .summary td { width: 33.333%; border: 1px solid #b8c8c1; background: #f8faf9; padding: 9px 7px; text-align: center; }

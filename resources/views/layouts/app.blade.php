@@ -9,7 +9,7 @@
 <body>
 <div class="layout">
 <aside class="side" id="app-sidebar" aria-label="القائمة الرئيسية">
-    <div class="side-brand"><div class="side-mark" aria-hidden="true">غ</div><h1>الغربية للدواجن</h1></div>
+    <div class="side-brand"><div class="side-mark"><x-application-logo /></div><h1>الغربية للدواجن</h1></div>
     @can('dashboard.view')<a href="{{ route('dashboard') }}" class="{{ request()->routeIs('dashboard') ? 'on' : '' }}">لوحة التحكم</a>@endcan
     @can('parties.view')<a href="{{ route('parties') }}" class="{{ request()->routeIs('parties') ? 'on' : '' }}">العملاء والموردون</a>@endcan
     @can('products.view')<a href="{{ route('items') }}" class="{{ request()->routeIs('items') ? 'on' : '' }}">الأصناف</a>@endcan
