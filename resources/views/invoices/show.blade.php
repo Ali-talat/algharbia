@@ -18,8 +18,8 @@
 <div><b>الإجمالي</b>{{ number_format($invoice->total(),2) }}</div>
 <div><strong>أضافها</strong> {{ $invoice->creator?->name ?? 'غير معروف' }}<small class="voucher-audit-date">تاريخ الإضافة: {{ $invoice->created_at?->format('d/m/Y H:i') ?? '—' }}</small></div>
 @if($lastEdit)<div><strong>عدلها</strong> {{ $lastEdit->user?->name ?? 'غير معروف' }}<small class="voucher-audit-date">تاريخ آخر تعديل: {{ $lastEdit->created_at?->format('d/m/Y H:i') ?? '—' }}</small></div>@endif</div>
-@if($invoice->linked)<div class="flash">مرتبطة بـ <a href="{{ route('invoices.show',$invoice->linked) }}">{{ $invoice->linked->title() }}</a> (مخزن النشاط التجاري)</div>@endif
-@foreach($invoice->children as $c)<div class="flash">فاتورة البيع المرتبطة: <a href="{{ route('invoices.show',$c) }}">{{ $c->title() }}</a>@if($c->status==='cancelled') — ملغاة@endif</div>@endforeach
+@if($invoice->linked)<div class="flash">مرتبطة بـ <a href="{{ route('invoices.show',$invoice->linked) }}" data-open-document="invoice" data-document-id="{{ $invoice->linked->id }}">{{ $invoice->linked->title() }}</a> (مخزن النشاط التجاري)</div>@endif
+@foreach($invoice->children as $c)<div class="flash">فاتورة البيع المرتبطة: <a href="{{ route('invoices.show',$c) }}" data-open-document="invoice" data-document-id="{{ $c->id }}">{{ $c->title() }}</a>@if($c->status==='cancelled') — ملغاة@endif</div>@endforeach
 @if(trim((string)$invoice->description)!=='')<div class="card"><h3>البيان / التفاصيل</h3><p style="white-space:pre-wrap;margin:0">{{ $invoice->description }}</p></div>@endif
 @if($invoice->isNote())<div class="card"><b>المبلغ:</b> {{ number_format($invoice->amount,2) }} — <b>السبب:</b> {{ $invoice->reason }}</div>
 @else<div class="card invoice-lines invoice-show-lines invoice-lines--{{ $invoiceSide }}"><table><tr><th>الصنف</th><th class="n">الكمية</th><th class="n">السعر</th><th class="n">الخصم</th><th class="n">الإجمالي</th></tr>

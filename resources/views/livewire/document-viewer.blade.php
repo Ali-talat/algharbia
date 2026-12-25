@@ -26,12 +26,12 @@
                             <div>
                                 <b>الرقم المرجعي</b>
                                 @if($document['linkedPurchaseNo'])
-                                    <a class="linked-invoice-reference" href="{{ $document['linkedPurchaseUrl'] }}">{{ $document['ref'] ?: 'مرتبطة بفاتورة شراء رقم '.$document['linkedPurchaseNo'] }}</a>
+                                    <a class="linked-invoice-reference" href="{{ $document['linkedPurchaseUrl'] }}" data-open-document="invoice" data-document-id="{{ $document['linkedPurchaseId'] }}">{{ $document['ref'] ?: 'مرتبطة بفاتورة شراء رقم '.$document['linkedPurchaseNo'] }}</a>
                                 @else
                                     {{ $document['ref'] ?: '—' }}
                                 @endif
                                 @if($document['linkedSaleNo'])
-                                    <a class="linked-invoice-reference" href="{{ $document['linkedSaleUrl'] }}">مرتبط بها فاتورة بيع رقم {{ $document['linkedSaleNo'] }}</a>
+                                    <a class="linked-invoice-reference" href="{{ $document['linkedSaleUrl'] }}" data-open-document="invoice" data-document-id="{{ $document['linkedSaleId'] }}">مرتبط بها فاتورة بيع رقم {{ $document['linkedSaleNo'] }}</a>
                                 @endif
                             </div>
                         @endif

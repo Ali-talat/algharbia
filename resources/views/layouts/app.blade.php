@@ -403,6 +403,17 @@
     document.addEventListener('click', event => {
         if (event.defaultPrevented || event.button !== 0) return;
 
+        const documentElement = event.target.closest('[data-open-document]');
+        if (documentElement) {
+            if (event.target.closest('button, form, select') && !event.target.closest('[data-open-document]')) return;
+            event.preventDefault();
+            Livewire.dispatch('open-document', {
+                kind: documentElement.dataset.openDocument,
+                id: Number(documentElement.dataset.documentId),
+            });
+            return;
+        }
+
         const link = event.target.closest('a[href]');
         if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
             const url = new URL(link.href, window.location.href);

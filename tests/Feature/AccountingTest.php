@@ -526,12 +526,14 @@ class AccountingTest extends TestCase
                 ->call('openDocument', 'invoice', $purchase->id)
                 ->assertSee($reference)
                 ->assertSee('مرتبط بها فاتورة بيع رقم '.$sale->no)
-                ->assertSee(route('invoices.show', $sale), false);
+                ->assertSee(route('invoices.show', $sale), false)
+                ->assertSee('data-open-document="invoice" data-document-id="'.$sale->id.'"', false);
 
             Livewire::test(DocumentViewer::class)
                 ->call('openDocument', 'invoice', $sale->id)
                 ->assertSee('مرتبطة بفاتورة الشراء رقم '.$purchase->no)
-                ->assertSee(route('invoices.show', $purchase), false);
+                ->assertSee(route('invoices.show', $purchase), false)
+                ->assertSee('data-open-document="invoice" data-document-id="'.$purchase->id.'"', false);
         }
     }
 
