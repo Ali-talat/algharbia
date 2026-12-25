@@ -73,12 +73,21 @@
                     </div>
                 @endif
 
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-                    <button type="button" class="btn light" wire:click="previousDocument" @disabled(!$document['hasPrevious']) wire:loading.attr="disabled">◀ السابق</button>
-                    @if($document['kind'] === 'invoice' && $document['status'] === 'posted')
-                        <a class="btn" href="{{ $document['editUrl'] }}" wire:click="closeDocument">تعديل الفاتورة</a>
-                    @endif
-                    <button type="button" class="btn light" wire:click="nextDocument" @disabled(!$document['hasNext']) wire:loading.attr="disabled">التالي ▶</button>
+                <div class="document-viewer-actions">
+                    <div style="text-align:right">
+                        <button type="button" class="btn light" wire:click="previousDocument" @disabled(!$document['hasPrevious']) wire:loading.attr="disabled">◀ السابق</button>
+                    </div>
+                    <div style="display:flex;justify-content:center;gap:8px">
+                        @if($document['kind'] === 'invoice')
+                            @if($document['status'] === 'posted')
+                                <a class="btn" href="{{ $document['editUrl'] }}" wire:click="closeDocument">تعديل الفاتورة</a>
+                            @endif
+                            <a class="btn light" href="{{ route('invoices.pdf', $document['id']) }}" target="_blank" wire:click="closeDocument">تنزيل PDF</a>
+                        @endif
+                    </div>
+                    <div style="text-align:left">
+                        <button type="button" class="btn light" wire:click="nextDocument" @disabled(!$document['hasNext']) wire:loading.attr="disabled">التالي ▶</button>
+                    </div>
                 </div>
             </section>
         </div>

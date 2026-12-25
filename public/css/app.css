@@ -242,6 +242,11 @@ tr.isep td{padding:0;border:0;height:7px}tr.isep i{display:block;width:50%;margi
     .login-card{padding:24px}
 }
 @media print{.side,.top,.noprint{display:none}.main{padding:0}}
+.document-viewer-actions{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;margin-top:16px}
+.document-viewer-actions>div:first-child{text-align:right}
+.document-viewer-actions>div:last-child{text-align:left}
+.document-viewer-actions>div:nth-child(2){display:flex;justify-content:center;gap:8px}
+@media(max-width:640px){.document-viewer-actions{grid-template-columns:1fr 1fr}.document-viewer-actions>div:nth-child(2){grid-column:1/-1;grid-row:1}.document-viewer-actions>div:first-child,.document-viewer-actions>div:last-child{text-align:center}}
 
 .main h2{font-size:24px;color:var(--ink);letter-spacing:-.2px}
 .main .top{min-height:52px;background:#fff;border:1px solid var(--bd);border-radius:12px;padding:10px 14px;margin-bottom:16px;box-shadow:0 6px 18px rgba(38,68,58,.05)}
@@ -354,6 +359,12 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .party-option .party-code{direction:ltr;color:#7a8b84;font-size:12px}
 .party-option:hover,.party-option.active{background:#edf7f3;color:var(--green-dark)}
 .party-options-empty{padding:10px;color:var(--mut);text-align:center;font-size:12px}
+.invoice-lines{position:relative;z-index:20;overflow:visible!important}
+.invoice-lines table,.invoice-lines tbody,.invoice-lines tr,.invoice-lines td{overflow:visible!important}
+.invoice-item-picker{position:relative;width:100%;min-width:180px;z-index:300}
+.invoice-item-picker:focus-within{z-index:500}
+.invoice-item-picker .line-name{width:100%;box-sizing:border-box}
+.invoice-item-picker .party-options{min-width:300px;z-index:600}
 .item-report-combobox{width:100%;margin-top:6px}
 .item-report-combobox>input[type="search"]{width:100%!important;height:42px!important;margin:0!important;padding:0 11px!important}
 .voucher-field-error{display:block;margin-top:5px;color:var(--red);font-size:12px}
@@ -425,7 +436,7 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .item-movement-table .item-movement-empty{text-align:center;padding:24px;color:var(--mut)}
 
 @media (max-width:1100px){.item-card-filter>.grid,.item-report-filter>.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.item-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:700px){.item-report-filter .item-report-combobox:focus-within{z-index:200}.item-report-filter .party-options{z-index:300;max-height:220px}.item-report-filter>.grid>label{min-width:0}.item-card-heading{align-items:flex-start;flex-direction:column}.item-card-period{text-align:right}.item-card-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.item-card-filter>.grid,.item-report-filter>.grid,.item-card-ending{grid-template-columns:1fr}.item-report-filter>.btn.item-report-preview-button{width:100%}.item-report-summary{grid-template-columns:1fr}}
+@media (max-width:700px){.invoice-item-picker .party-options{min-width:0;width:100%;max-height:220px}.invoice-lines{z-index:30}.item-report-filter .item-report-combobox:focus-within{z-index:200}.item-report-filter .party-options{z-index:300;max-height:220px}.item-report-filter>.grid>label{min-width:0}.item-card-heading{align-items:flex-start;flex-direction:column}.item-card-period{text-align:right}.item-card-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.item-card-filter>.grid,.item-report-filter>.grid,.item-card-ending{grid-template-columns:1fr}.item-report-filter>.btn.item-report-preview-button{width:100%}.item-report-summary{grid-template-columns:1fr}}
 @media print{.item-card-heading,.item-card-summary>div{box-shadow:none}.item-movement-card{overflow:visible!important}.item-movement-card .table-wrap{overflow:visible}.item-movement-table{min-width:0;font-size:8px}.item-movement-table td,.item-movement-table th{height:auto;padding:4px 3px;white-space:normal}}
 
 .party-statement-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px;padding:16px 18px;border:1px solid var(--bd);border-radius:12px;background:linear-gradient(135deg,#fff,#f4f8f6);box-shadow:0 7px 20px rgba(38,68,58,.055)}
@@ -517,7 +528,7 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .voucher-form-grid,.quick-party-grid{grid-template-columns:1fr}
 .quick-party-address{grid-column:auto}
 .voucher-cheque-grid{grid-template-columns:1fr}
-.invoice-lines{overflow:hidden!important;padding:14px!important}
+.invoice-lines{position:relative;z-index:20;overflow:visible!important;padding:14px!important}
 .invoice-lines table,.invoice-lines tbody{display:block;width:100%!important}
 .invoice-lines thead{display:none}
 .invoice-lines tbody tr{display:grid!important;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px;padding:12px;border:1px solid #dde7e2;border-radius:11px;background:#fbfdfc}
@@ -1021,13 +1032,19 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
     .invoice-show-lines tbody tr.sum td:nth-child(2){grid-column:1}
     .invoice-show-lines tbody tr.sum td:nth-child(3){grid-column:2;text-align:right}
 }
+.print-brand{display:none}
 @media print{
+    .print-brand{display:flex}
     @page{margin:12mm}
     body,.layout,.main{display:block!important;width:100%!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important}
     .side,.sidebar-backdrop{display:none!important}
     .main>*:not(.printable){display:none!important}
     .main>.printable{display:block!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;overflow:visible!important}
     .print-document-title{display:block;margin:0 0 12px;color:#111;font-size:20px;text-align:center}
+    .print-brand{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 10px;padding-bottom:8px;border-bottom:2px solid #195448}
+    .print-brand-logo{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+    .print-brand-logo svg{width:36px;height:36px}
+    .print-brand-name{color:#167d69;font-size:18px}
     .printable .card,.printable .cards>div{box-shadow:none!important}
     .printable .table-wrap{overflow:visible!important}
     .printable table{width:100%;min-width:0!important;border-collapse:collapse}

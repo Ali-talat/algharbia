@@ -8,6 +8,10 @@
 @can($permissionPrefix.'.edit')@if($invoice->status==='posted')<a class="btn" href="{{ route('invoices.edit',$invoice) }}">تعديل</a>@endif @endcan
 <a class="btn light" href="{{ route('invoices.index',$T[$invoice->type]['side']) }}?type={{ $invoice->type }}">رجوع</a></div></div>
 <div class="printable invoice-printable">
+<div class="print-brand">
+    <div class="print-brand-logo"><x-application-logo variant="pdf" /></div>
+    <div class="print-brand-name"><strong>الغربية للدواجن</strong></div>
+</div>
 <h1 class="print-document-title">{{ $invoice->title() }}@if($invoice->status==='cancelled') — ملغاة@endif</h1>
 <div class="cards invoice-details invoice-details--{{ $invoiceSide }}"><div><b>{{ $T[$invoice->type]['side']==='sales'?'العميل':'المورد' }}</b>{{ $invoice->party->name }}</div><div><b>التاريخ</b>{{ $invoice->date->format('d/m/Y') }}</div>
 <div><b>المخزن</b>{{ $invoice->warehouse?->name ?? '—' }}</div><div><b>طريقة الدفع</b>{{ ['credit'=>'آجل','cash'=>'نقدي','partial'=>'جزئي'][$invoice->payment_type] }}@if($invoice->treasury) — {{ $invoice->treasury->name }} ({{ number_format($invoice->paid_amount,2) }})@endif</div>

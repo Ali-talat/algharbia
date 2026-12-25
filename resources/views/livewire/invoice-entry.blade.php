@@ -45,12 +45,17 @@
                     </div>
                 @endif
 
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-                    <button type="button" class="btn light" wire:click="previousInvoice" @disabled(!$currentInvoice['hasPrevious']) wire:loading.attr="disabled">◀ السابق</button>
-                    <div style="display:flex;gap:8px">
+                <div class="document-viewer-actions">
+                    <div style="text-align:right">
+                        <button type="button" class="btn light" wire:click="previousInvoice" @disabled(!$currentInvoice['hasPrevious']) wire:loading.attr="disabled">◀ السابق</button>
+                    </div>
+                    <div style="display:flex;justify-content:center;gap:8px">
                         @if($currentInvoice['status'] === 'posted')
                             <a class="btn" href="{{ $currentInvoice['editUrl'] }}">تعديل الفاتورة</a>
                         @endif
+                        <a class="btn light" href="{{ route('invoices.pdf', $currentInvoice['id']) }}" target="_blank">تنزيل PDF</a>
+                    </div>
+                    <div style="text-align:left">
                         <button type="button" class="btn light" wire:click="nextInvoice" @disabled(!$currentInvoice['hasNext']) wire:loading.attr="disabled">التالي ▶</button>
                     </div>
                 </div>

@@ -2,8 +2,8 @@
 @section('content')
 @php
  $T = \App\Models\Invoice::TYPES; $note = in_array($type,['pdebit','scredit']); $edit = (bool)$invoice;
- $blank = ['item_id'=>'','item_code'=>'','item_name'=>'','qty'=>'','price'=>'','discount'=>0];
- $map = fn($ls)=>$ls->map(fn($l)=>['item_id'=>$l->item_id,'item_code'=>(string)$l->item->code,'item_name'=>$l->item->name,'qty'=>(float)$l->qty,'price'=>(float)$l->price,'discount'=>(float)$l->discount])->values()->all();
+ $blank = ['item_id'=>'','item_code'=>'','item_name'=>'','qty'=>'','price'=>'','discount'=>0,'item_results_open'=>false,'item_active_index'=>-1];
+ $map = fn($ls)=>$ls->map(fn($l)=>['item_id'=>$l->item_id,'item_code'=>(string)$l->item->code,'item_name'=>$l->item->name,'qty'=>(float)$l->qty,'price'=>(float)$l->price,'discount'=>(float)$l->discount,'item_results_open'=>false,'item_active_index'=>-1])->values()->all();
  $rows = $edit && !$note
      ? array_values($map($invoice->lines))
      : [$blank];
@@ -64,14 +64,25 @@
 @else
 <div class="card invoice-lines"><h3>إضافة أصناف الفاتورة</h3><table><thead><tr><th style="width:12%">كود الصنف</th><th style="width:32%">اسم الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th class="n">الإجمالي</th><th></th></tr></thead><tbody>
 <template x-for="(r,i) in rows" :key="'line-'+i"><tr>
- <td data-label="كود الصنف"><input type="text" class="line-code" :name="`lines[${i}][item_code]`" x-model="r.item_code" @input="matchCode(i)" @keydown.enter.prevent="enterCode(i)" placeholder="الكود" autocomplete="off"><input type="hidden" :name="`lines[${i}][item_id]`" :value="r.item_id"></td>
- <td data-label="اسم الصنف"><input type="text" class="line-name" list="item-options" x-model="r.item_name" @input="matchName(i)" @keydown.enter.prevent="enterName(i)" placeholder="ابحث باسم الصنف" autocomplete="off"></td>
+ <td data-label="كود الصنف"><input type="text" class="line-code" :name="`lines[${i}][item_code]`" x-model="r.item_code" @focus="$event.currentTarget.select()" @input="matchCode(i)" @keydown.enter.prevent="enterCode(i)" placeholder="الكود" autocomplete="off"><input type="hidden" :name="`lines[${i}][item_id]`" :value="r.item_id"></td>
+ <td data-label="اسم الصنف">
+  <div class="party-combobox invoice-item-picker" @click.outside="r.item_results_open=false">
+   <input type="text" class="line-name" x-model="r.item_name" @focus="$event.currentTarget.select(); r.item_results_open=true" @input="searchItems(i)" @keydown.enter.prevent="enterName(i)" @keydown.arrow-down.prevent="moveItemSelection(i,1)" @keydown.arrow-up.prevent="moveItemSelection(i,-1)" @keydown.escape="r.item_results_open=false" role="combobox" aria-autocomplete="list" :aria-expanded="r.item_results_open ? 'true' : 'false'" :aria-controls="`invoice-item-options-${i}`" placeholder="ابحث باسم الصنف" autocomplete="off">
+   <div class="party-options" :id="`invoice-item-options-${i}`" x-show="r.item_results_open" x-cloak role="listbox">
+    <template x-for="(item,index) in filteredItems(r.item_name)" :key="`invoice-item-${i}-${item.id}`">
+     <button type="button" class="party-option" :class="{active:r.item_active_index===index}" role="option" :aria-selected="r.item_active_index===index" @mousedown.prevent="selectItem(i,item)">
+      <span class="party-name" x-text="item.name"></span><span class="party-code" x-text="item.code"></span>
+     </button>
+    </template>
+    <div class="party-options-empty" x-show="filteredItems(r.item_name).length===0">لا توجد أصناف مطابقة</div>
+   </div>
+  </div>
+ </td>
  <td data-label="الكمية"><input type="number" class="line-qty" step="0.001" min="0" :name="`lines[${i}][qty]`" x-model="r.qty" @input="mirror()" @keydown.enter.prevent="enterQty(i)"></td>
  <td data-label="السعر"><input type="number" class="line-price" step="0.0001" min="0" :name="`lines[${i}][price]`" x-model="r.price" @input="mirror()" @keydown.enter.prevent="enterPrice(i)"></td>
  <td data-label="الخصم"><input type="number" class="line-discount" step="0.01" min="0" :name="`lines[${i}][discount]`" x-model="r.discount" @input="mirror()" @keydown.enter.prevent="enterDiscount(i)"></td>
  <td class="n" data-label="الإجمالي" x-text="fmt((+r.qty||0)*(+r.price||0)-(+r.discount||0))"></td><td data-label=""><button type="button" class="btn light sm" @click="del(i)">✕</button></td></tr></template>
 </tbody></table><button type="button" class="btn light sm" @click="add()">+ صنف</button></div>
-<datalist id="item-options">@foreach($items as $it)<option value="{{ $it->name }}"></option>@endforeach</datalist>
 
 <div class="card"><div class="grid">
  <label>خصم الفاتورة<input type="number" step="0.01" min="0" name="discount" x-model="disc"></label>
@@ -356,17 +367,65 @@
     },
     matchCode(i) {
       const r = this.rows[i];
-      const item = this.items.find(it => it.code === String(r.item_code).trim());
-      if (item) { r.item_id = item.id; r.item_name = item.name; }
-      else { r.item_id = ''; r.item_name = ''; }
+      const code = String(r.item_code).trim();
+      const item = code ? this.items.find(it => it.code === code) : null;
+      if (item) {
+        r.item_id = item.id;
+        r.item_name = item.name;
+      } else {
+        r.item_id = '';
+        if (!code) r.item_name = '';
+      }
+      this.mirror();
+    },
+    filteredItems(value) {
+      const query = String(value || '').trim().toLowerCase();
+      if (!query) return this.items;
+      return this.items.filter(item => `${item.name} ${item.code}`.toLowerCase().includes(query));
+    },
+    searchItems(i) {
+      const r = this.rows[i];
+      r.item_id = '';
+      r.item_code = '';
+      r.item_results_open = true;
+      r.item_active_index = -1;
+      this.mirror();
+    },
+    moveItemSelection(i, direction) {
+      const r = this.rows[i];
+      const matches = this.filteredItems(r.item_name);
+      if (!matches.length) {
+        r.item_active_index = -1;
+        return;
+      }
+      r.item_results_open = true;
+      r.item_active_index = r.item_active_index < 0
+        ? (direction > 0 ? 0 : matches.length - 1)
+        : Math.max(0, Math.min(matches.length - 1, r.item_active_index + direction));
+    },
+    selectItem(i, item) {
+      const r = this.rows[i];
+      r.item_id = item.id;
+      r.item_code = item.code;
+      r.item_name = item.name;
+      r.item_results_open = false;
+      r.item_active_index = -1;
       this.mirror();
     },
     matchName(i) {
       const r = this.rows[i];
-      const value = String(r.item_name).trim();
-      const item = this.items.find(it => it.name === value) || this.items.find(it => it.name.includes(value));
-      if (item) { r.item_id = item.id; r.item_code = item.code; }
-      else { r.item_id = ''; r.item_code = ''; }
+      const value = String(r.item_name).trim().toLowerCase();
+      const matches = this.filteredItems(value);
+      const item = matches.find(it => it.name.toLowerCase() === value)
+        || matches.find(it => it.name.toLowerCase().startsWith(value));
+      if (item) {
+        r.item_id = item.id;
+        r.item_code = item.code;
+        r.item_name = item.name;
+      } else {
+        r.item_id = '';
+        if (!value) r.item_code = '';
+      }
       this.mirror();
     },
     enterCode(i) {
@@ -374,7 +433,13 @@
       queueMicrotask(() => document.querySelectorAll('.invoice-lines .line-qty')[i]?.focus());
     },
     enterName(i) {
-      this.matchName(i);
+      const r = this.rows[i];
+      const matches = this.filteredItems(r.item_name);
+      const item = matches[r.item_active_index] || matches[0];
+      if (item) {
+        this.selectItem(i, item);
+      }
+      r.item_results_open = false;
       queueMicrotask(() => document.querySelectorAll('.invoice-lines .line-qty')[i]?.focus());
     },
     enterQty(i) {
@@ -402,7 +467,14 @@
       this.rows = [...this.rows, { item_id: '', item_code: '', item_name: '', qty: '', price: '', discount: 0 }];
       this.mirror();
     },
-    del(i) { if (this.rows.length > 1) { this.rows.splice(i, 1); this.mirror(); } },
+    del(i) {
+      if (this.rows.length > 1) {
+        this.rows.splice(i, 1);
+      } else {
+        this.rows = [{ item_id: '', item_code: '', item_name: '', qty: '', price: '', discount: 0 }];
+      }
+      this.mirror();
+    },
     mirror() { if (!this.saleCustom) { this.saleRows = this.rows.map(r => ({ ...r, discount: 0 })); } },
     async openInvoice(id) {
       const root = document.querySelector('[data-invoice-entry]');

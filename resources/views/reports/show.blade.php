@@ -51,6 +51,10 @@
 @if($run && !$data && $key!=='modified_invoices')<div class="err">أكمل البيانات المطلوبة (الطرف / الصنف / الخزينة / نطاق الأرقام).</div>@endif
 @if($run && $data)
 <div class="printable report-printable">
+ <div class="print-brand">
+   <div class="print-brand-logo"><x-application-logo variant="pdf" /></div>
+   <div class="print-brand-name"><strong>الغربية للدواجن</strong></div>
+ </div>
  <h1 class="print-document-title">{{ $title }}</h1>
 @switch($key)
 @case('party_statement')
