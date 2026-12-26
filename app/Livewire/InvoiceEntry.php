@@ -65,54 +65,22 @@ class InvoiceEntry extends Component
     public function viewInvoice(int $id): void
     {
         abort_unless(in_array($id, $this->sessionInvoiceIds(), true), 404);
-
-        $invoice = Invoice::with(['party', 'warehouse', 'treasury', 'lines.item'])
-            ->where('type', $this->type)
-            ->findOrFail($id);
+        $invoice = Invoice::where('type', $this->type)->findOrFail($id);
         $this->authorizeInvoice('view', $invoice->type);
-        $ids = $this->sessionInvoiceIds();
-        $index = array_search($invoice->id, $ids, true);
-
-        $this->currentInvoice = [
-            'id' => $invoice->id,
-            'no' => $invoice->no,
-            'title' => $invoice->title(),
-            'date' => $invoice->date->format('d/m/Y'),
-            'party' => $invoice->party->name,
-            'warehouse' => $invoice->warehouse?->name ?? '—',
-            'paymentType' => ['credit' => 'آجل', 'cash' => 'نقدي', 'partial' => 'جزئي'][$invoice->payment_type] ?? '—',
-            'treasury' => $invoice->treasury?->name,
-            'paid' => number_format((float) $invoice->paid_amount, 2),
-            'ref' => $invoice->ref_no,
-            'total' => number_format($invoice->total(), 2),
-            'discount' => number_format((float) $invoice->discount, 2),
-            'status' => $invoice->status,
-            'isNote' => $invoice->isNote(),
-            'amount' => number_format((float) $invoice->amount, 2),
-            'reason' => $invoice->reason,
-            'description' => $invoice->description,
-            'lines' => $invoice->lines->map(fn ($line) => [
-                'item' => $line->item->name,
-                'code' => $line->item->code,
-                'qty' => rtrim(rtrim(number_format((float) $line->qty, 3), '0'), '.'),
-                'price' => number_format((float) $line->price, 2),
-                'discount' => number_format((float) $line->discount, 2),
-                'total' => number_format($line->total(), 2),
-            ])->all(),
-            'editUrl' => route('invoices.edit', $invoice),
-            'hasPrevious' => $index > 0,
-            'hasNext' => $index < count($ids) - 1,
-        ];
+        $this->currentInvoice = ['id' => $invoice->id];
+        $this->dispatch('open-document', kind: 'invoice', id: $invoice->id, ids: $this->sessionInvoiceIds());
     }
 
     public function previousInvoice(): void
     {
         $this->moveInvoice(-1);
+        $this->dispatchCurrentSessionInvoice();
     }
 
     public function nextInvoice(): void
     {
         $this->moveInvoice(1);
+        $this->dispatchCurrentSessionInvoice();
     }
 
     public function closeInvoice(): void
@@ -123,6 +91,20 @@ class InvoiceEntry extends Component
     public function clearRecent(): void
     {
         session()->forget('sess.'.$this->type);
+    }
+
+    private function dispatchCurrentSessionInvoice(): void
+    {
+        if (! $this->currentInvoice) {
+            return;
+        }
+
+        $this->dispatch(
+            'open-document',
+            kind: 'invoice',
+            id: (int) $this->currentInvoice['id'],
+            ids: $this->sessionInvoiceIds()
+        );
     }
 
     private function moveInvoice(int $offset): void
@@ -136,7 +118,7 @@ class InvoiceEntry extends Component
         $nextIndex = $index === false ? -1 : $index + $offset;
 
         if (isset($ids[$nextIndex])) {
-            $this->viewInvoice($ids[$nextIndex]);
+            $this->currentInvoice = ['id' => $ids[$nextIndex]];
         }
     }
 

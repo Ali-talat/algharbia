@@ -11,7 +11,7 @@ class Voucher extends Model
 
     public const CHEQUE = ['cleared' => 'تم الصرف', 'pending' => 'تحت الصرف', 'rejected' => 'مرفوض', 'notcleared' => 'لم يتم الصرف'];
     public const RECEIPT_CATEGORIES = ['استرداد مصروفات', 'إيرادات أخرى', 'بيع مخلفات وأكياس', 'إيجار محصّل', 'أخرى'];
-    public const PAYMENT_CATEGORIES = ['مرتبات وأجور', 'نقل وشحن', 'كهرباء ومياه', 'صيانة وإصلاحات', 'وقود', 'إيجار', 'مصروفات إدارية', 'أخرى'];
+    public const PAYMENT_CATEGORIES = ['مرتبات الموظفين', 'صدقات', 'إكراميات', 'مصروفات المكتب', 'مصروفات وعمولات بنكية', 'مصروفات البوفيه', 'مصروفات السيارات'];
 
     public function party()
     {

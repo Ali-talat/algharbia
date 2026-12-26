@@ -85,6 +85,9 @@ class AccountingTest extends TestCase
         $this->get(route('invoices.create', 'purchase'))
             ->assertOk()
             ->assertSee('invoice-party-options', false)
+            ->assertSee('class="card invoice-header-card"', false)
+            ->assertSee('class="grid invoice-header-grid"', false)
+            ->assertSee('invoice-party-add-action', false)
             ->assertSee('ابحث بالاسم أو الكود', false)
             ->assertDontSee('list="party-options"', false);
     }
@@ -522,18 +525,33 @@ class AccountingTest extends TestCase
             ]);
             $sale = $purchase->children()->where('type', 'sale')->firstOrFail();
 
+            $this->get(route('invoices.show', $purchase))
+                ->assertOk()
+                ->assertSee('الرقم المرجعي')
+                ->assertSee($reference);
+
             Livewire::test(DocumentViewer::class)
                 ->call('openDocument', 'invoice', $purchase->id)
                 ->assertSee($reference)
                 ->assertSee('مرتبط بها فاتورة بيع رقم '.$sale->no)
-                ->assertSee(route('invoices.show', $sale), false)
-                ->assertSee('data-open-document="invoice" data-document-id="'.$sale->id.'"', false);
+                ->assertSee('الفاتورة المرتبطة')
+                ->assertSee('الرقم المرجعي')
+                ->assertSee('wire:click.stop="openLinkedInvoice('.$sale->id.')"', false)
+                ->call('openLinkedInvoice', $sale->id)
+                ->assertSet('linkedDocument.id', $sale->id)
+                ->call('closeLinkedDocument')
+                ->assertSet('linkedDocument', null)
+                ->assertSet('document.id', $purchase->id);
 
             Livewire::test(DocumentViewer::class)
                 ->call('openDocument', 'invoice', $sale->id)
                 ->assertSee('مرتبطة بفاتورة الشراء رقم '.$purchase->no)
-                ->assertSee(route('invoices.show', $purchase), false)
-                ->assertSee('data-open-document="invoice" data-document-id="'.$purchase->id.'"', false);
+                ->assertSee('الفاتورة المرتبطة')
+                ->assertSee('wire:click.stop="openLinkedInvoice('.$purchase->id.')"', false)
+                ->call('openLinkedInvoice', $purchase->id)
+                ->assertSet('linkedDocument.id', $purchase->id)
+                ->call('closeLinkedDocument')
+                ->assertSet('linkedDocument', null);
         }
     }
 
@@ -1120,7 +1138,18 @@ class AccountingTest extends TestCase
         $this->get('/vouchers/payment?mode=expense')
             ->assertOk()
             ->assertSee('بند المصروف')
-            ->assertSee('مرتبات وأجور')
+            ->assertSee('مرتبات الموظفين')
+            ->assertSee('صدقات')
+            ->assertSee('إكراميات')
+            ->assertSee('مصروفات السيارات')
+            ->assertSee('مصروفات المكتب')
+            ->assertSee('مصروفات البوفيه')
+            ->assertSee('مصروفات وعمولات بنكية')
+            ->assertDontSee('نقل وشحن')
+            ->assertDontSee('كهرباء ومياه')
+            ->assertDontSee('صيانة وإصلاحات')
+            ->assertDontSee('مصروفات إدارية')
+            ->assertDontSee('أخرى')
             ->assertSee('حفظ المستند');
     }
 
@@ -1376,11 +1405,13 @@ class AccountingTest extends TestCase
         $newerInvoice = $this->sale(20, 12, ['date' => '2026-10-05']);
 
         Livewire::test(DocumentViewer::class)
-            ->call('openDocument', 'invoice', $newerInvoice->id)
+            ->call('openDocument', 'invoice', $olderInvoice->id)
             ->call('nextDocument')
-            ->assertSet('document.id', $olderInvoice->id)
+            ->assertSet('document.id', $newerInvoice->id)
             ->call('previousDocument')
-            ->assertSet('document.id', $newerInvoice->id);
+            ->assertSet('document.id', $olderInvoice->id)
+            ->assertSee('$wire.nextDocument()', false)
+            ->assertSee('$wire.previousDocument()', false);
 
         $olderVoucher = app(VoucherService::class)->create([
             'type' => 'receipt',
@@ -1400,11 +1431,11 @@ class AccountingTest extends TestCase
         ]);
 
         Livewire::test(DocumentViewer::class)
-            ->call('openDocument', 'voucher', $newerVoucher->id)
+            ->call('openDocument', 'voucher', $olderVoucher->id)
             ->call('nextDocument')
-            ->assertSet('document.id', $olderVoucher->id)
+            ->assertSet('document.id', $newerVoucher->id)
             ->call('previousDocument')
-            ->assertSet('document.id', $newerVoucher->id);
+            ->assertSet('document.id', $olderVoucher->id);
 
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party', 'showAll' => true])
             ->call('openVoucher', $newerVoucher->id)
@@ -1543,14 +1574,23 @@ class AccountingTest extends TestCase
         Livewire::test(InvoiceEntry::class, ['type' => 'sale'])
             ->call('viewInvoice', $first->id)
             ->assertSet('currentInvoice.id', $first->id)
-            ->assertSee($first->title())
-            ->assertSee('تعديل الفاتورة')
             ->call('nextInvoice')
             ->assertSet('currentInvoice.id', $second->id)
             ->call('previousInvoice')
             ->assertSet('currentInvoice.id', $first->id)
             ->call('closeInvoice')
             ->assertSet('currentInvoice', null);
+
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'invoice', $first->id, [$first->id, $second->id])
+            ->assertSet('document.id', $first->id)
+            ->assertSee($first->title())
+            ->assertSee('أضافها')
+            ->assertSee('تعديل الفاتورة')
+            ->call('nextDocument')
+            ->assertSet('document.id', $second->id)
+            ->call('previousDocument')
+            ->assertSet('document.id', $first->id);
     }
 
     public function test_purchase_and_sales_invoice_forms_use_distinct_theme_classes(): void

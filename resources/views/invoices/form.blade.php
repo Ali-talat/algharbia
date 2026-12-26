@@ -33,7 +33,7 @@
 <form method="post" class="invoice-form invoice-form--{{ $side }}" action="{{ $edit ? route('invoices.update',$invoice) : route('invoices.store') }}" @submit.prevent="submit($event)">
 @csrf @if($edit)@method('PUT')<input type="hidden" name="editing" value="{{ $invoice->id }}">@endif
 <input type="hidden" name="type" value="{{ $type }}">
-<div class="card"><div class="grid">
+<div class="card invoice-header-card"><div class="grid invoice-header-grid">
  <label>{{ $side==='sales'?'العميل':'المورد'}}
   <div class="party-combobox invoice-party-picker" @click.outside="partyResultsOpen=false">
    <input type="search" name="party_search" x-model="partySearch" @input="searchParties()" @focus="openPartyOptions()" @keydown.enter.prevent="selectPartyOnEnter()" @keydown.arrow-down.prevent="movePartySelection(1)" @keydown.arrow-up.prevent="movePartySelection(-1)" @keydown.escape="partyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="partyResultsOpen ? 'true' : 'false'" aria-controls="invoice-party-options" placeholder="ابحث بالاسم أو الكود" autocomplete="off" required>
@@ -52,8 +52,8 @@
  <label>التاريخ
    <x-date-input name="date" :value="old('date', $edit ? $invoice->date->toDateString() : \App\Services\BusinessDate::get())" required />
  </label>
- @unless($note)<div style="display:flex;justify-content:flex-end;align-items:center;grid-column:-2 / -1;transform:translateY(4px)">
-     <button type="button" class="btn light" aria-label="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" title="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" style="display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:8px" @click="showPartyModal=true; partyError=''">
+ @unless($note)<div class="invoice-party-add-action">
+     <button type="button" class="btn light" aria-label="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" title="إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد" @click="showPartyModal=true; partyError=''">
          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"></circle><path d="M3 21v-2a6 6 0 0 1 12 0v2M19 8v6m-3-3h6"></path></svg>
      </button>
  </div>@endunless
@@ -135,8 +135,8 @@
 <div class="flash" x-show="saveMessage" x-text="saveMessage" x-cloak></div>
 <button class="btn invoice-save-button invoice-save-button--{{ $side }}" :disabled="saving">{{ $edit ? 'حفظ التعديلات' : 'حفظ وترحيل' }}</button>
 </form>
-<div x-show="showPartyModal" x-cloak role="presentation" style="position:fixed;inset:0;background:rgba(15,23,42,.55);z-index:1100;display:grid;place-items:center;padding:20px">
-    <section class="card" role="dialog" aria-modal="true" aria-labelledby="quick-party-title" style="width:min(560px,100%);margin:0">
+<div x-show="showPartyModal" x-cloak role="presentation" class="quick-party-backdrop">
+    <section class="quick-party-modal" role="dialog" aria-modal="true" aria-labelledby="quick-party-title">
         <div class="top">
             <h3 id="quick-party-title">إضافة {{ $side==='sales'?'عميل':'مورد' }} جديد</h3>
             <button type="button" class="btn light" @click="showPartyModal=false">إغلاق ✕</button>

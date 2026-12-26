@@ -16,6 +16,7 @@
 <div class="cards invoice-details invoice-details--{{ $invoiceSide }}"><div><b>{{ $T[$invoice->type]['side']==='sales'?'العميل':'المورد' }}</b>{{ $invoice->party->name }}</div><div><b>التاريخ</b>{{ $invoice->date->format('d/m/Y') }}</div>
 <div><b>المخزن</b>{{ $invoice->warehouse?->name ?? '—' }}</div><div><b>طريقة الدفع</b>{{ ['credit'=>'آجل','cash'=>'نقدي','partial'=>'جزئي'][$invoice->payment_type] }}@if($invoice->treasury) — {{ $invoice->treasury->name }} ({{ number_format($invoice->paid_amount,2) }})@endif</div>
 <div><b>الإجمالي</b>{{ number_format($invoice->total(),2) }}</div>
+@if(trim((string)$invoice->ref_no)!=='')<div><b>الرقم المرجعي</b>{{ $invoice->ref_no }}</div>@endif
 <div><strong>أضافها</strong> {{ $invoice->creator?->name ?? 'غير معروف' }}<small class="voucher-audit-date">تاريخ الإضافة: {{ $invoice->created_at?->format('d/m/Y H:i') ?? '—' }}</small></div>
 @if($lastEdit)<div><strong>عدلها</strong> {{ $lastEdit->user?->name ?? 'غير معروف' }}<small class="voucher-audit-date">تاريخ آخر تعديل: {{ $lastEdit->created_at?->format('d/m/Y H:i') ?? '—' }}</small></div>@endif</div>
 @if($invoice->linked)<div class="flash">مرتبطة بـ <a href="{{ route('invoices.show',$invoice->linked) }}" data-open-document="invoice" data-document-id="{{ $invoice->linked->id }}">{{ $invoice->linked->title() }}</a> (مخزن النشاط التجاري)</div>@endif
