@@ -36,7 +36,7 @@
 <div class="card invoice-header-card"><div class="grid invoice-header-grid">
  <label>{{ $side==='sales'?'العميل':'المورد'}}
   <div class="party-combobox invoice-party-picker" @click.outside="partyResultsOpen=false">
-   <input type="search" name="party_search" x-model="partySearch" @input="searchParties()" @focus="openPartyOptions()" @keydown.enter.prevent="selectPartyOnEnter()" @keydown.arrow-down.prevent="movePartySelection(1)" @keydown.arrow-up.prevent="movePartySelection(-1)" @keydown.escape="partyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="partyResultsOpen ? 'true' : 'false'" aria-controls="invoice-party-options" placeholder="ابحث بالاسم أو الكود" autocomplete="off" required>
+   <input type="search" name="party_search" x-model="partySearch" @input="searchParties()" @keydown.enter.prevent="selectPartyOnEnter()" @keydown.arrow-down.prevent="movePartySelection(1)" @keydown.arrow-up.prevent="movePartySelection(-1)" @keydown.escape="partyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="partyResultsOpen ? 'true' : 'false'" aria-controls="invoice-party-options" placeholder="ابحث بالاسم أو الكود" autocomplete="off" required>
    <input type="hidden" name="party_id" :value="partyId">
    <div id="invoice-party-options" class="party-options" x-show="partyResultsOpen" x-cloak role="listbox">
     <template x-for="(party, index) in filteredParties" :key="'invoice-party-'+party.id">
@@ -67,7 +67,7 @@
  <td data-label="كود الصنف"><input type="text" class="line-code" :name="`lines[${i}][item_code]`" x-model="r.item_code" @focus="$event.currentTarget.select()" @input="matchCode(i)" @keydown.enter.prevent="enterCode(i)" placeholder="الكود" autocomplete="off"><input type="hidden" :name="`lines[${i}][item_id]`" :value="r.item_id"></td>
  <td data-label="اسم الصنف">
   <div class="party-combobox invoice-item-picker" @click.outside="r.item_results_open=false">
-   <input type="text" class="line-name" x-model="r.item_name" @focus="$event.currentTarget.select(); r.item_results_open=true" @input="searchItems(i)" @keydown.enter.prevent="enterName(i)" @keydown.arrow-down.prevent="moveItemSelection(i,1)" @keydown.arrow-up.prevent="moveItemSelection(i,-1)" @keydown.escape="r.item_results_open=false" role="combobox" aria-autocomplete="list" :aria-expanded="r.item_results_open ? 'true' : 'false'" :aria-controls="`invoice-item-options-${i}`" placeholder="ابحث باسم الصنف" autocomplete="off">
+   <input type="text" class="line-name" x-model="r.item_name" @focus="$event.currentTarget.select()" @input="searchItems(i)" @keydown.enter.prevent="enterName(i)" @keydown.arrow-down.prevent="moveItemSelection(i,1)" @keydown.arrow-up.prevent="moveItemSelection(i,-1)" @keydown.escape="r.item_results_open=false" role="combobox" aria-autocomplete="list" :aria-expanded="r.item_results_open ? 'true' : 'false'" :aria-controls="`invoice-item-options-${i}`" placeholder="ابحث باسم الصنف" autocomplete="off">
    <div class="party-options" :id="`invoice-item-options-${i}`" x-show="r.item_results_open" x-cloak role="listbox">
     <template x-for="(item,index) in filteredItems(r.item_name)" :key="`invoice-item-${i}-${item.id}`">
      <button type="button" class="party-option" :class="{active:r.item_active_index===index}" role="option" :aria-selected="r.item_active_index===index" @mousedown.prevent="selectItem(i,item)">
@@ -90,7 +90,7 @@
  <label x-show="!isTrade">طريقة الدفع<select name="payment_type" x-model="pay"><option value="credit">آجل (على الحساب)</option><option value="cash">نقدي بالكامل</option><option value="partial">جزء نقدي والباقي آجل</option></select></label>
  <label x-show="!isTrade && pay!=='credit'">الخزينة
   <div class="party-combobox invoice-treasury-picker" @click.outside="treasuryResultsOpen=false">
-   <input type="search" x-model="treasurySearch" @input="searchTreasuries()" @focus="openTreasuryOptions()" @keydown.enter.prevent="selectTreasuryOnEnter()" @keydown.arrow-down.prevent="moveTreasurySelection(1)" @keydown.arrow-up.prevent="moveTreasurySelection(-1)" @keydown.escape="treasuryResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="treasuryResultsOpen ? 'true' : 'false'" aria-controls="invoice-treasury-options" placeholder="ابحث باسم الخزينة أو الكود" autocomplete="off">
+   <input type="search" x-model="treasurySearch" @input="searchTreasuries()" @keydown.enter.prevent="selectTreasuryOnEnter()" @keydown.arrow-down.prevent="moveTreasurySelection(1)" @keydown.arrow-up.prevent="moveTreasurySelection(-1)" @keydown.escape="treasuryResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="treasuryResultsOpen ? 'true' : 'false'" aria-controls="invoice-treasury-options" placeholder="ابحث باسم الخزينة أو الكود" autocomplete="off">
    <input type="hidden" name="treasury_id" :value="treasuryId">
    <div id="invoice-treasury-options" class="party-options" x-show="treasuryResultsOpen" x-cloak role="listbox">
     <template x-for="(treasury, index) in filteredTreasuries" :key="'invoice-treasury-'+treasury.id">
@@ -109,7 +109,7 @@
 <p class="muted">يُنشأ البيع تلقائيًا بنفس أصناف الشراء، ويمكنك تغيير الأسعار (حتى أعلى من الشراء). رصيد هذا المخزن يبقى صفرًا.</p>
 <label>العميل
  <div class="party-combobox invoice-party-picker" @click.outside="salePartyResultsOpen=false">
-  <input type="search" x-model="salePartySearch" @input="searchSaleParties()" @focus="openSalePartyOptions()" @keydown.enter.prevent="selectSalePartyOnEnter()" @keydown.arrow-down.prevent="moveSalePartySelection(1)" @keydown.arrow-up.prevent="moveSalePartySelection(-1)" @keydown.escape="salePartyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="salePartyResultsOpen ? 'true' : 'false'" aria-controls="invoice-sale-party-options" placeholder="ابحث عن العميل بالاسم أو الكود" autocomplete="off">
+  <input type="search" x-model="salePartySearch" @input="searchSaleParties()" @keydown.enter.prevent="selectSalePartyOnEnter()" @keydown.arrow-down.prevent="moveSalePartySelection(1)" @keydown.arrow-up.prevent="moveSalePartySelection(-1)" @keydown.escape="salePartyResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="salePartyResultsOpen ? 'true' : 'false'" aria-controls="invoice-sale-party-options" placeholder="ابحث عن العميل بالاسم أو الكود" autocomplete="off">
   <input type="hidden" name="sale[party_id]" :value="saleParty">
   <div id="invoice-sale-party-options" class="party-options" x-show="salePartyResultsOpen" x-cloak role="listbox">
    <template x-for="(party, index) in filteredSaleParties" :key="'invoice-sale-party-'+party.id">
@@ -220,23 +220,24 @@
     },
     searchParties() {
       this.partyId = 0;
-      this.partyResultsOpen = true;
+      const query = this.partySearch.trim();
+      this.partyResultsOpen = query.length > 0;
       this.activePartyIndex = -1;
-    },
-    openPartyOptions() {
-      this.partyResultsOpen = true;
-      this.activePartyIndex = -1;
+      if (!query) this.partyResultsOpen = false;
     },
     searchSaleParties() {
       this.saleParty = '';
-      this.salePartyResultsOpen = true;
+      const query = this.salePartySearch.trim();
+      this.salePartyResultsOpen = query.length > 0;
       this.activeSalePartyIndex = -1;
-    },
-    openSalePartyOptions() {
-      this.salePartyResultsOpen = true;
-      this.activeSalePartyIndex = -1;
+      if (!query) this.salePartyResultsOpen = false;
     },
     moveSalePartySelection(direction) {
+      if (!this.salePartySearch.trim()) {
+        this.salePartyResultsOpen = false;
+        this.activeSalePartyIndex = -1;
+        return;
+      }
       const count = this.filteredSaleParties.length;
       if (!count) {
         this.activeSalePartyIndex = -1;
@@ -265,6 +266,11 @@
       if (party) this.selectSaleParty(party);
     },
     movePartySelection(direction) {
+      if (!this.partySearch.trim()) {
+        this.partyResultsOpen = false;
+        this.activePartyIndex = -1;
+        return;
+      }
       const count = this.filteredParties.length;
       if (!count) {
         this.activePartyIndex = -1;
@@ -301,14 +307,17 @@
     },
     searchTreasuries() {
       this.treasuryId = '';
-      this.treasuryResultsOpen = true;
+      const query = this.treasurySearch.trim();
+      this.treasuryResultsOpen = query.length > 0;
       this.activeTreasuryIndex = -1;
-    },
-    openTreasuryOptions() {
-      this.treasuryResultsOpen = true;
-      this.activeTreasuryIndex = -1;
+      if (!query) this.treasuryResultsOpen = false;
     },
     moveTreasurySelection(direction) {
+      if (!this.treasurySearch.trim()) {
+        this.treasuryResultsOpen = false;
+        this.activeTreasuryIndex = -1;
+        return;
+      }
       const count = this.filteredTreasuries.length;
       if (!count) {
         this.activeTreasuryIndex = -1;
@@ -320,6 +329,10 @@
         : Math.max(0, Math.min(count - 1, this.activeTreasuryIndex + direction));
     },
     selectTreasuryOnEnter() {
+      if (!this.treasurySearch.trim()) {
+        this.treasuryResultsOpen = false;
+        return;
+      }
       const treasury = this.filteredTreasuries[this.activeTreasuryIndex] || this.filteredTreasuries[0];
       if (treasury) this.selectTreasury(treasury.id);
     },
@@ -387,12 +400,18 @@
       const r = this.rows[i];
       r.item_id = '';
       r.item_code = '';
-      r.item_results_open = true;
+      r.item_results_open = String(r.item_name || '').trim().length > 0;
       r.item_active_index = -1;
+      if (!String(r.item_name || '').trim()) r.item_results_open = false;
       this.mirror();
     },
     moveItemSelection(i, direction) {
       const r = this.rows[i];
+      if (!String(r.item_name || '').trim()) {
+        r.item_results_open = false;
+        r.item_active_index = -1;
+        return;
+      }
       const matches = this.filteredItems(r.item_name);
       if (!matches.length) {
         r.item_active_index = -1;
@@ -434,6 +453,11 @@
     },
     enterName(i) {
       const r = this.rows[i];
+      if (!String(r.item_name || '').trim()) {
+        r.item_results_open = false;
+        r.item_active_index = -1;
+        return;
+      }
       const matches = this.filteredItems(r.item_name);
       const item = matches[r.item_active_index] || matches[0];
       if (item) {

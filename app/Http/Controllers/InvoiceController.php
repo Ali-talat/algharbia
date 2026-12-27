@@ -25,10 +25,12 @@ class InvoiceController extends Controller
         $type = in_array($r->query('type'), $types, true) ? $r->query('type') : $types[0];
         $q = trim((string) $r->query('q'));
         $unpriced = $r->boolean('unpriced') && in_array($type, ['purchase', 'sale'], true);
-        [$from, $to] = $this->unpricedDateRange($r, $unpriced);
-        $list = $this->invoiceList($type, $q, $unpriced, $from, $to)->paginate(25)->withQueryString();
+        [$from, $to] = $this->invoiceDateRange($r, $unpriced);
+        $warehouseId = $this->invoiceWarehouseId($r);
+        $warehouses = Warehouse::where('active', true)->orderBy('id')->get();
+        $list = $this->invoiceList($type, $q, $unpriced, $from, $to, $warehouseId)->paginate(25)->withQueryString();
 
-        return view('invoices.index', compact('side', 'types', 'type', 'list', 'q', 'unpriced', 'from', 'to'));
+        return view('invoices.index', compact('side', 'types', 'type', 'list', 'q', 'unpriced', 'from', 'to', 'warehouseId', 'warehouses'));
     }
 
     public function exportListPdf(Request $r, string $side, PdfExport $pdf)
@@ -38,8 +40,9 @@ class InvoiceController extends Controller
         $type = in_array($r->query('type'), $types, true) ? $r->query('type') : $types[0];
         $q = trim((string) $r->query('q'));
         $unpriced = $r->boolean('unpriced') && in_array($type, ['purchase', 'sale'], true);
-        [$from, $to] = $this->unpricedDateRange($r, $unpriced);
-        $invoices = $this->invoiceList($type, $q, $unpriced, $from, $to)->get();
+        [$from, $to] = $this->invoiceDateRange($r, $unpriced);
+        $warehouseId = $this->invoiceWarehouseId($r);
+        $invoices = $this->invoiceList($type, $q, $unpriced, $from, $to, $warehouseId)->get();
         $title = $unpriced
             ? ($side === 'sales' ? 'فواتير المبيعات غير المسعرة' : 'فواتير المشتريات غير المسعرة')
             : Invoice::TYPES[$type]['list'];
@@ -127,12 +130,8 @@ class InvoiceController extends Controller
         return $r->except(['_token', '_method']);
     }
 
-    private function unpricedDateRange(Request $request, bool $unpriced): array
+    private function invoiceDateRange(Request $request, bool $unpriced): array
     {
-        if (! $unpriced) {
-            return [null, null];
-        }
-
         $rules = [
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d',
@@ -144,6 +143,10 @@ class InvoiceController extends Controller
         $from = $dates['from'] ?? null;
         $to = $dates['to'] ?? null;
 
+        if (! $unpriced) {
+            return [$from, $to];
+        }
+
         if (! $from && ! $to) {
             $from = now()->startOfMonth()->toDateString();
             $to = now()->toDateString();
@@ -152,7 +155,16 @@ class InvoiceController extends Controller
         return [$from, $to];
     }
 
-    private function invoiceList(string $type, string $q, bool $unpriced = false, ?string $from = null, ?string $to = null)
+    private function invoiceWarehouseId(Request $request): ?int
+    {
+        $warehouseId = $request->validate([
+            'warehouse_id' => 'nullable|integer|exists:warehouses,id',
+        ])['warehouse_id'] ?? null;
+
+        return $warehouseId ? (int) $warehouseId : null;
+    }
+
+    private function invoiceList(string $type, string $q, bool $unpriced = false, ?string $from = null, ?string $to = null, ?int $warehouseId = null)
     {
         return Invoice::with(['party', 'warehouse', 'lines'])->where('type', $type)
             ->when($unpriced, fn ($query) => $query
@@ -160,6 +172,9 @@ class InvoiceController extends Controller
                 ->whereHas('lines', fn ($lines) => $lines->where('price', '<=', 0))
                 ->when($from, fn ($query) => $query->whereDate('date', '>=', $from))
                 ->when($to, fn ($query) => $query->whereDate('date', '<=', $to)))
+            ->when(! $unpriced && $from, fn ($query) => $query->whereDate('date', '>=', $from))
+            ->when(! $unpriced && $to, fn ($query) => $query->whereDate('date', '<=', $to))
+            ->when($warehouseId, fn ($query) => $query->where('warehouse_id', $warehouseId))
             ->when($q !== '', fn ($x) => $x->where(fn ($y) => $y->where('no', $q)->orWhereHas('party', fn ($p) => $p->where('name', 'like', "%$q%")->orWhere('code', $q))))
             ->orderByDesc('no');
     }

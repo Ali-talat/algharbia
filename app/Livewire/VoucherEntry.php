@@ -19,7 +19,7 @@ class VoucherEntry extends Component
     public string $mode = 'party';
     public string $kind = 'party';
     public bool $showAll = false;
-    public int $listLimit = 20;
+    public int $listLimit = 25;
     public string $date;
     public string $partySearch = '';
     public string $partyId = '';
@@ -42,6 +42,9 @@ class VoucherEntry extends Component
     public string $description = '';
     public string $search = '';
     public string $statusFilter = 'all';
+    public string $filterDateFrom = '';
+    public string $filterDateTo = '';
+    public string $filterTreasuryId = '';
     public ?int $editingVoucherId = null;
     public bool $showPartyModal = false;
     public bool $partyResultsOpen = false;
@@ -65,17 +68,32 @@ class VoucherEntry extends Component
 
     public function loadMore(): void
     {
-        $this->listLimit += 20;
+        $this->listLimit += 25;
     }
 
     public function updatedSearch(): void
     {
-        $this->listLimit = 20;
+        $this->listLimit = 25;
     }
 
     public function updatedStatusFilter(): void
     {
-        $this->listLimit = 20;
+        $this->listLimit = 25;
+    }
+
+    public function updatedFilterDateFrom(): void
+    {
+        $this->listLimit = 25;
+    }
+
+    public function updatedFilterDateTo(): void
+    {
+        $this->listLimit = 25;
+    }
+
+    public function updatedFilterTreasuryId(): void
+    {
+        $this->listLimit = 25;
     }
 
     public function setKind(string $kind): void
@@ -86,7 +104,7 @@ class VoucherEntry extends Component
 
         $this->kind = $kind;
         $this->mode = $kind;
-        $this->listLimit = 20;
+        $this->listLimit = 25;
         $this->partyId = '';
         if (! $this->editingVoucherId) {
             $this->previousPartyId = '';
@@ -619,6 +637,18 @@ class VoucherEntry extends Component
             $query->where('status', $this->statusFilter);
         }
 
+        if (trim($this->filterDateFrom) !== '') {
+            $query->whereDate('date', '>=', trim($this->filterDateFrom));
+        }
+
+        if (trim($this->filterDateTo) !== '') {
+            $query->whereDate('date', '<=', trim($this->filterDateTo));
+        }
+
+        if (trim($this->filterTreasuryId) !== '') {
+            $query->where('treasury_id', (int) $this->filterTreasuryId);
+        }
+
         $search = trim($this->search);
         if ($search !== '') {
             $query->where(function ($query) use ($search) {
@@ -651,6 +681,7 @@ class VoucherEntry extends Component
         return view('livewire.voucher-entry', [
             'parties' => $this->partyOptions(),
             'treasuries' => $this->treasuryOptions(),
+            'filterTreasuries' => Treasury::where('active', true)->orderByRaw('CAST(code AS UNSIGNED)')->get(),
             'recent' => $recent,
             'list' => $list,
             'totalVouchers' => $totalVouchers,

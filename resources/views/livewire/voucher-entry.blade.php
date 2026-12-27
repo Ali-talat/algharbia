@@ -210,20 +210,52 @@
             <a class="btn" href="{{ route('vouchers.index', ['type' => $type, 'mode' => $kind]) }}#voucher-form">+ إضافة سند {{ $type === 'receipt' ? 'قبض' : 'صرف' }} جديد</a>
         </div>
         <div class="card voucher-list-toolbar">
-            <div class="voucher-kind-tabs">
-                <button type="button" class="btn sm {{ $kind === 'party' ? '' : 'light' }}" wire:click="setKind('party')">
-                    {{ $type === 'receipt' ? 'من عميل أو مورد' : 'لمورد أو عميل' }}
-                </button>
-                <button type="button" class="btn sm {{ $kind === 'expense' ? '' : 'light' }}" wire:click="setKind('expense')">
-                    {{ $type === 'receipt' ? 'إيرادات أخرى' : 'مصروفات' }}
-                </button>
+            <div class="voucher-list-primary-row">
+                <div class="voucher-kind-tabs voucher-list-kind-tabs">
+                    <button type="button" class="btn {{ $kind === 'party' ? '' : 'light' }}" wire:click="setKind('party')">
+                        {{ $type === 'receipt' ? 'من عميل أو مورد' : 'لمورد أو عميل' }}
+                    </button>
+                    <button type="button" class="btn {{ $kind === 'expense' ? '' : 'light' }}" wire:click="setKind('expense')">
+                        {{ $type === 'receipt' ? 'إيرادات أخرى' : 'مصروفات' }}
+                    </button>
+                </div>
+                <div class="app-select voucher-status-filter" x-data="appSelect(@js([['value' => 'all', 'label' => 'كل الحالات'], ['value' => 'draft', 'label' => 'مسودة'], ['value' => 'posted', 'label' => 'مرحّل'], ['value' => 'cancelled', 'label' => 'ملغى']]), @js($statusFilter), 'statusFilter')" @click.outside="close()" @keydown.escape.window="close()">
+                    <button type="button" class="app-select-trigger" @click="toggle()" @keydown.down.prevent="openList(1)" @keydown.up.prevent="openList(-1)" @keydown.enter.prevent="open ? selectActive() : openList(1)" @keydown.escape.stop.prevent="close()" :aria-expanded="open ? 'true' : 'false'" aria-haspopup="listbox">
+                        <span x-text="selectedLabel"></span>
+                        <svg class="app-select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
+                    </button>
+                    <div class="app-select-panel" x-show="open" x-cloak role="listbox">
+                        <template x-for="(option, index) in options" :key="option.value">
+                            <button type="button" class="app-select-option" :class="{active: index === activeIndex || option.value === value}" role="option" :aria-selected="option.value === value" @mouseenter="activeIndex = index" @click="selectOption(option)">
+                                <span x-text="option.label"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
             </div>
-            <select wire:model.live="statusFilter">
-                <option value="all">كل الحالات</option>
-                <option value="draft">مسودة</option>
-                <option value="posted">مرحّل</option>
-                <option value="cancelled">ملغى</option>
-            </select>
+            <div class="voucher-list-secondary-row">
+                <label class="voucher-list-filter">من تاريخ
+                    <x-date-input name="filter_date_from" :value="$filterDateFrom" wire:model.live="filterDateFrom" />
+                </label>
+                <label class="voucher-list-filter">إلى تاريخ
+                    <x-date-input name="filter_date_to" :value="$filterDateTo" wire:model.live="filterDateTo" />
+                </label>
+                <label class="voucher-list-filter voucher-treasury-list-filter">الخزينة
+                    <div class="app-select voucher-treasury-select" x-data="appSelect([{value: '', label: 'كل الخزائن'}@foreach($filterTreasuries as $treasury), {value: @js((string) $treasury->id), label: @js($treasury->name)}@endforeach], @js($filterTreasuryId), 'filterTreasuryId')" @click.outside="close()" @keydown.escape.window="close()">
+                        <button type="button" class="app-select-trigger" @click="toggle()" @keydown.down.prevent="openList(1)" @keydown.up.prevent="openList(-1)" @keydown.enter.prevent="open ? selectActive() : openList(1)" @keydown.escape.stop.prevent="close()" :aria-expanded="open ? 'true' : 'false'" aria-haspopup="listbox">
+                            <span x-text="selectedLabel"></span>
+                            <svg class="app-select-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
+                        </button>
+                        <div class="app-select-panel" x-show="open" x-cloak role="listbox">
+                            <template x-for="(option, index) in options" :key="option.value">
+                                <button type="button" class="app-select-option" :class="{active: index === activeIndex || option.value === value}" role="option" :aria-selected="option.value === value" @mouseenter="activeIndex = index" @click="selectOption(option)">
+                                    <span x-text="option.label"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </label>
+            </div>
         </div>
         <div class="card">
             <table>
@@ -301,3 +333,61 @@
         </div>
     @endif
 </div>
+
+@push('scripts')
+<script>
+(() => {
+  const registerAppSelect = () => {
+    if (!window.Alpine || typeof window.Alpine.data !== 'function' || window.__appSelectRegistered) return;
+    window.Alpine.data('appSelect', (options, value, field) => ({
+      open: false,
+      activeIndex: -1,
+      options,
+      value,
+      field,
+      get selectedLabel() {
+        return this.options.find(option => String(option.value) === String(this.value))?.label
+          || this.options[0]?.label
+          || '';
+      },
+      toggle() {
+        this.open = !this.open;
+        if (this.open) this.openList(0);
+      },
+      openList(direction) {
+        if (!this.options.length) return;
+        this.open = true;
+        if (direction === 0) {
+          const selectedIndex = this.options.findIndex(option => String(option.value) === String(this.value));
+          this.activeIndex = selectedIndex >= 0 ? selectedIndex : 0;
+          return;
+        }
+        this.activeIndex = this.activeIndex < 0
+          ? (direction > 0 ? 0 : this.options.length - 1)
+          : (this.activeIndex + direction + this.options.length) % this.options.length;
+      },
+      selectActive() {
+        if (this.activeIndex >= 0 && this.options[this.activeIndex]) {
+          this.selectOption(this.options[this.activeIndex]);
+        }
+      },
+      selectOption(option) {
+        this.value = option.value;
+        this.open = false;
+        this.activeIndex = -1;
+        this.$wire.$set(this.field, String(option.value));
+      },
+      close() {
+        this.open = false;
+        this.activeIndex = -1;
+      },
+    }));
+    window.__appSelectRegistered = true;
+  };
+
+  registerAppSelect();
+  document.addEventListener('alpine:init', registerAppSelect);
+  document.addEventListener('livewire:navigated', registerAppSelect);
+})();
+</script>
+@endpush

@@ -277,6 +277,10 @@ tr.isep td{padding:0;border:0;height:7px}tr.isep i{display:block;width:50%;margi
 .main .badge{padding:4px 10px;font-weight:700}
 .main form.card input[name="q"]{height:42px;min-width:260px;margin-left:8px;border:1px solid #d8e3de;border-radius:9px;background:#fbfcfb}
 .main form.card input[name="q"]:focus{border-color:#76bca8;outline:none;box-shadow:0 0 0 3px rgba(22,125,105,.10)}
+.invoice-search-form{display:grid;grid-template-columns:repeat(3,minmax(160px,1fr));align-items:end;gap:12px}
+.invoice-search-form>label{min-width:0}
+.invoice-search-form>input[name="q"]{grid-column:1/-1;width:100%;margin:0}
+.invoice-search-form>button{grid-column:1/-1;justify-self:end}
 .invoice-search-form--unpriced{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px}
 .invoice-search-form--unpriced>label{min-width:180px;flex:1}
 .invoice-search-form--unpriced .date-field{margin-top:6px}
@@ -352,6 +356,8 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .party-picker.voucher-picker-single{grid-template-columns:minmax(0,1fr)}
 .voucher-form-grid>label>.voucher-field-control>.party-combobox{width:100%;height:42px}
 .party-combobox{position:relative;min-width:0}
+.main .card{position:relative}
+.main .card:focus-within{z-index:50}
 .invoice-party-picker{position:relative;z-index:auto;width:100%;margin-top:6px}
 .invoice-party-picker:focus-within,.invoice-treasury-picker:focus-within{z-index:1200}
 .invoice-party-picker>input[type="search"]{width:100%!important;height:42px!important;margin:0!important;padding:0 11px!important}
@@ -397,10 +403,26 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .voucher-save-button{min-width:175px!important;min-height:42px!important;background:#167d69!important;box-shadow:0 7px 16px rgba(22,125,105,.18)!important;font-size:15px}
 .main .voucher-save-button:hover{transform:none;filter:none}
 .voucher-save-button:disabled{opacity:.65;cursor:wait}
-.voucher-list-toolbar{display:flex;align-items:center;gap:10px;overflow:visible!important}
-.voucher-list-toolbar>.voucher-kind-tabs{min-width:320px}
-.voucher-list-toolbar>input{min-width:220px!important;height:38px!important}
-.voucher-list-toolbar>select{min-width:150px;height:38px!important}
+.voucher-list-toolbar{display:flex;flex-direction:column;width:100%;gap:12px;overflow:visible!important;padding:12px!important}
+.voucher-list-primary-row,.voucher-list-secondary-row{display:flex;width:100%;align-items:center;gap:12px}
+.voucher-list-kind-tabs{display:flex;flex:1 1 0;min-width:0;width:auto;padding:4px!important}
+.voucher-list-kind-tabs>.btn{flex:1 1 0;min-width:0;min-height:42px!important;padding:9px 12px!important;font-size:14px;font-weight:800}
+.voucher-status-filter{flex:1 1 0;min-width:0;width:auto;height:42px!important;margin:0!important}
+.app-select{position:relative;direction:rtl}
+.app-select-trigger{display:flex;width:100%;height:42px;align-items:center;justify-content:space-between;gap:8px;margin:0!important;padding:8px 11px!important;border:1px solid #d8e3de!important;border-radius:9px!important;background:#fbfcfb!important;color:var(--ink)!important;font-size:13px;font-weight:700;text-align:right;cursor:pointer}
+.app-select-trigger:hover{border-color:#76bca8!important;background:#f3f8f5!important}
+.app-select-trigger:focus{border-color:#76bca8!important;outline:none!important;background:#fff!important;box-shadow:0 0 0 3px rgba(22,125,105,.10)!important}
+.app-select-arrow{order:-1;width:17px;height:17px;flex-shrink:0;fill:none;stroke:#718078;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.app-select-panel{position:absolute;top:calc(100% + 6px);right:0;left:0;z-index:3000;width:100%;max-height:260px;margin:0;padding:5px;overflow-y:auto;border:1px solid #d9e6df;border-radius:9px;background:#fff;box-shadow:0 12px 28px rgba(38,68,58,.16)}
+.app-select-option{display:flex;width:100%;min-height:38px;align-items:center;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:var(--ink);text-align:right;cursor:pointer}
+.app-select-option:hover,.app-select-option.active{background:#edf7f3;color:var(--green-dark)}
+.voucher-treasury-select{width:100%;height:42px}
+.voucher-treasury-select .app-select-trigger{height:42px}
+.voucher-list-filter{display:flex;flex:1 1 0;flex-direction:column;gap:5px;min-width:0;width:auto;color:#52625a;font-size:12px;font-weight:700}
+.voucher-list-filter .date-field{width:100%;margin:0}
+.voucher-list-filter input,.voucher-list-filter select{width:100%!important;min-width:0!important;height:42px!important;margin:0!important}
+.voucher-treasury-list-filter select{min-width:0}
+.voucher-list-toolbar>input,.voucher-list-toolbar>select{width:auto;height:42px!important}
 .voucher-load-more{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px;padding:0 4px;color:var(--mut);font-weight:700}
 
 .item-card-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px;padding:16px 18px;border:1px solid var(--bd);border-radius:12px;background:linear-gradient(135deg,#fff,#f4f8f6);box-shadow:0 7px 20px rgba(38,68,58,.055)}
@@ -445,6 +467,7 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 
 @media (max-width:1100px){.item-card-filter>.grid,.item-report-filter>.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.item-report-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:700px){.invoice-item-picker .party-options{min-width:0;width:100%;max-height:220px}.invoice-lines{z-index:1}.item-report-filter .item-report-combobox:focus-within{z-index:200}.item-report-filter .party-options{z-index:300;max-height:220px}.item-report-filter>.grid>label{min-width:0}.item-card-heading{align-items:flex-start;flex-direction:column}.item-card-period{text-align:right}.item-card-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.item-card-filter>.grid,.item-report-filter>.grid,.item-card-ending{grid-template-columns:1fr}.item-report-filter>.btn.item-report-preview-button{width:100%}.item-report-summary{grid-template-columns:1fr}}
+@media (max-width:700px){.invoice-search-form{grid-template-columns:1fr}.invoice-search-form>input[name="q"],.invoice-search-form>button{grid-column:auto;width:100%}.invoice-search-form>button{justify-self:stretch}}
 @media print{.item-card-heading,.item-card-summary>div{box-shadow:none}.item-movement-card{overflow:visible!important}.item-movement-card .table-wrap{overflow:visible}.item-movement-table{min-width:0;font-size:8px}.item-movement-table td,.item-movement-table th{height:auto;padding:4px 3px;white-space:normal}}
 
 .party-statement-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px;padding:16px 18px;border:1px solid var(--bd);border-radius:12px;background:linear-gradient(135deg,#fff,#f4f8f6);box-shadow:0 7px 20px rgba(38,68,58,.055)}
@@ -561,8 +584,12 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .main form.card.invoice-search-form--unpriced>label{min-width:0}
 .main form.card.invoice-search-form--unpriced input[name="q"]{grid-column:1/-1;width:100%;margin:0}
 .main form.card.invoice-search-form--unpriced>button{grid-column:1/-1;justify-self:end}
-.voucher-list-toolbar{flex-wrap:wrap}
-.voucher-list-toolbar>.voucher-kind-tabs{min-width:0;width:100%}
+.voucher-list-toolbar{display:flex;flex-direction:column;width:100%;gap:10px}
+.voucher-list-primary-row,.voucher-list-secondary-row{display:flex;flex-direction:column;width:100%;gap:10px}
+.voucher-list-kind-tabs,.voucher-status-filter,.voucher-list-filter{flex:none;width:100%;min-width:0!important}
+.voucher-list-kind-tabs>.btn{min-height:44px!important;padding:8px 10px!important;font-size:13px}
+.voucher-status-filter,.voucher-treasury-list-filter select{width:100%!important;min-width:0!important;height:42px!important;padding-right:38px!important}
+.voucher-list-filter input,.voucher-list-filter select,.voucher-treasury-list-filter select{width:100%!important;min-width:0!important}
 .voucher-list-toolbar>input{width:100%;min-width:0!important}
 .voucher-list-toolbar>select{width:100%}
 .party-statement-header{align-items:flex-start}

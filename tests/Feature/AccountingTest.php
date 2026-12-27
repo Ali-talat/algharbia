@@ -1460,7 +1460,7 @@ class AccountingTest extends TestCase
         $this->assertSame('', $voucher->description);
     }
 
-    public function test_sidebar_voucher_listing_loads_twenty_then_more_on_demand(): void
+    public function test_sidebar_voucher_listing_loads_twenty_five_then_more_on_demand(): void
     {
         foreach (range(1, 22) as $number) {
             Voucher::create([
@@ -1482,7 +1482,7 @@ class AccountingTest extends TestCase
 
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'expense', 'showAll' => true])
             ->assertDontSee('ابحث برقم السند أو الطرف أو الخزينة أو البيان')
-            ->assertSee('عرض 20 من 22 سند')
+            ->assertSee('عرض 22 من 22 سند')
             ->assertSee('تصنيف اختبار 22')
             ->assertDontSee('تصنيف اختبار 1</td>')
             ->call('loadMore')
