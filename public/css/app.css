@@ -1091,3 +1091,53 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
     .printable table{width:100%;min-width:0!important;border-collapse:collapse}
     .printable tr{break-inside:avoid;page-break-inside:avoid}
 }
+/* إظهار القوائم المنسدلة فوق الأقسام التالية */
+.invoice-form .card:has(.app-select){
+  overflow:visible;
+}
+.invoice-form .card:has(.app-select-trigger[aria-expanded="true"]){
+  position:relative;
+  z-index:1200;
+}
+/* تنسيق موحد لكل القوائم المنسدلة */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+  .main select:not([multiple]):not([size]) {
+    min-height:42px; padding:8px 11px; box-sizing:border-box;
+    border:1px solid #d8e3de; border-radius:9px; background:#fbfcfb;
+    color:var(--ink); font:inherit; font-weight:700; cursor:pointer;
+    align-items:center; justify-content:space-between;
+  }
+  select::picker(select) {
+    border:1px solid #d9e6df; border-radius:9px; background:#fff; padding:5px;
+    box-shadow:0 12px 28px rgba(38,68,58,.16); max-height:260px;
+  }
+  select option {
+    padding:8px 10px; min-height:38px; border-radius:6px; cursor:pointer;
+  }
+  select option:hover,
+  select option:focus,
+  select option:checked {
+    background:#edf7f3; color:var(--green-dark);
+  }
+}
+
+/* إبقاء السهم داخل القائمة */
+@supports (appearance: base-select) {
+  .main select:not([multiple]):not([size]) {
+    display:inline-flex !important;
+    width:100%;
+    flex-wrap:nowrap;
+    gap:8px;
+    overflow:hidden;
+  }
+  .main select:not([multiple]):not([size])::picker-icon {
+    flex-shrink:0;
+    margin-inline-start:auto;
+    font-size:10px;
+    color:#718078;
+  }
+}

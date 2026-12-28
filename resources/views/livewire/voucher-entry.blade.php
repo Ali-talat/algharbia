@@ -23,7 +23,9 @@
                     <span class="voucher-field-label">{{ $type === 'receipt' ? 'العميل / المورد' : 'المورد / العميل' }}</span>
                     <div class="voucher-field-control">
                     <div class="party-picker">
-                        <div class="party-combobox">
+                        <div class="party-combobox"
+                            x-on:click.outside="if ($wire.partyResultsOpen) $wire.set('partyResultsOpen', false)"
+                            x-on:keydown.tab="$wire.set('partyResultsOpen', false)">
                             <input type="search" data-voucher-party-search wire:model.live.debounce.150ms="partySearch" wire:focus="$set('partyResultsOpen', true)" wire:keydown.enter.prevent="selectFirstParty" wire:keydown.escape="$set('partyResultsOpen', false)" role="combobox" aria-autocomplete="list" aria-expanded="{{ $partyResultsOpen ? 'true' : 'false' }}" placeholder="ابحث باسم العميل أو المورد أو الكود" autocomplete="off">
                             @if($partyResultsOpen && strlen(trim($partySearch)) > 0)
                                 <div class="party-options" role="listbox">

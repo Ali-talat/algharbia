@@ -31,7 +31,7 @@ class TreasuryService
             $dir = $r->direction === 'in' ? 'out' : 'in';
             $this->guard($r->treasury, $dir, (float) $r->amount);
             TreasuryTransaction::create([
-                'treasury_id' => $r->treasury_id, 'date' => now()->toDateString(), 'direction' => $dir, 'amount' => $r->amount,
+                'treasury_id' => $r->treasury_id, 'date' => $r->date->toDateString(), 'direction' => $dir, 'amount' => $r->amount,
                 'source_type' => $sourceType, 'source_id' => $sourceId, 'note' => $note ?: 'عكس: '.$r->note, 'reversal_of' => $r->id,
             ]);
         }

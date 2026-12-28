@@ -38,7 +38,7 @@ class StockService
         $rows = StockMovement::where('invoice_id', $inv->id)->where('kind', 'invoice')
             ->whereDoesntHave('reversals')->get();
         foreach ($rows as $m) {
-            $this->move($m->item_id, $m->warehouse_id, $inv->id, now()->toDateString(), $m->direction === 'in' ? 'out' : 'in', (float) $m->qty, 'reversal', $m->id);
+            $this->move($m->item_id, $m->warehouse_id, $inv->id, $m->date->toDateString(), $m->direction === 'in' ? 'out' : 'in', (float) $m->qty, 'reversal', $m->id);
         }
     }
 

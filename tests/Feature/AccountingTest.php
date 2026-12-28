@@ -7,7 +7,9 @@ use App\Models\ActivityLog;
 use App\Models\Item;
 use App\Models\Party;
 use App\Models\Stock;
+use App\Models\StockMovement;
 use App\Models\Treasury;
+use App\Models\TreasuryTransaction;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Models\Warehouse;
@@ -319,6 +321,89 @@ class AccountingTest extends TestCase
         $this->assertEquals(-40, app(StockService::class)->qty($this->corn->id));
         $this->assertEquals($before - 1000 + 400, $this->main->fresh()->balance());
         $this->assertDatabaseHas('activity_logs', ['loggable_id' => $s->id, 'action' => 'تعديل']);
+    }
+
+    public function test_editing_and_cancelling_old_cash_sale_keeps_period_reports_balanced(): void
+    {
+        $date = now()->subDays(30)->toDateString();
+        $beforeTreasury = $this->main->balance();
+        $beforeStock = app(StockService::class)->qty($this->corn->id, $this->raw->id);
+
+        $sale = $this->sale(100, 10, [
+            'date' => $date,
+            'payment_type' => 'cash',
+            'treasury_id' => $this->main->id,
+        ]);
+        $this->inv()->update($sale, [
+            'date' => $date,
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->raw->id,
+            'payment_type' => 'cash',
+            'treasury_id' => $this->main->id,
+            'lines' => [$this->line(40, 10)],
+        ]);
+        $this->inv()->cancel($sale, 'إلغاء اختبار');
+
+        $this->assertEquals($beforeTreasury, $this->main->fresh()->balance());
+        $this->assertEquals($beforeStock, app(StockService::class)->qty($this->corn->id, $this->raw->id));
+        $transactions = TreasuryTransaction::where('source_type', 'invoice')->where('source_id', $sale->id)->get();
+        $movements = StockMovement::where('invoice_id', $sale->id)->get();
+        $this->assertCount(4, $transactions);
+        $this->assertCount(4, $movements);
+        $this->assertTrue($transactions->every(fn ($transaction) => $transaction->date->toDateString() === $date));
+        $this->assertTrue($movements->every(fn ($movement) => $movement->date->toDateString() === $date));
+
+        $treasuryStatement = app(ReportService::class)->treasuryStatement($this->main, $date, $date);
+        $this->assertEquals($treasuryStatement['open'], $treasuryStatement['close']);
+        $this->assertSame([], $treasuryStatement['rows']);
+
+        $itemCard = app(ReportService::class)->itemCard($this->corn, $date, $date, $this->raw->id);
+        $this->assertSame([], $itemCard['rows']);
+        $this->assertEquals(0, $itemCard['in']);
+        $this->assertEquals(0, $itemCard['out']);
+        $this->assertEquals(0, $itemCard['in_value']);
+        $this->assertEquals(0, $itemCard['out_value']);
+    }
+
+    public function test_reversal_date_migration_corrects_old_rows_without_deleting_them(): void
+    {
+        $date = now()->subDays(30)->toDateString();
+        $sale = $this->sale(2, 10, [
+            'date' => $date,
+            'payment_type' => 'cash',
+            'treasury_id' => $this->main->id,
+        ]);
+        $transaction = TreasuryTransaction::where('source_type', 'invoice')->where('source_id', $sale->id)->firstOrFail();
+        $movement = StockMovement::where('invoice_id', $sale->id)->firstOrFail();
+        TreasuryTransaction::create([
+            'treasury_id' => $transaction->treasury_id,
+            'date' => now()->toDateString(),
+            'direction' => 'out',
+            'amount' => $transaction->amount,
+            'source_type' => 'invoice',
+            'source_id' => $sale->id,
+            'reversal_of' => $transaction->id,
+        ]);
+        StockMovement::create([
+            'item_id' => $movement->item_id,
+            'warehouse_id' => $movement->warehouse_id,
+            'invoice_id' => $sale->id,
+            'date' => now()->toDateString(),
+            'direction' => 'in',
+            'qty' => $movement->qty,
+            'kind' => 'reversal',
+            'reversal_of' => $movement->id,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_28_000001_correct_reversal_movement_dates.php');
+        $migration->up();
+
+        $this->assertCount(2, TreasuryTransaction::where('source_type', 'invoice')->where('source_id', $sale->id)->get());
+        $this->assertCount(2, StockMovement::where('invoice_id', $sale->id)->get());
+        $this->assertSame($date, TreasuryTransaction::findOrFail($transaction->id)->date->toDateString());
+        $this->assertSame($date, TreasuryTransaction::where('reversal_of', $transaction->id)->firstOrFail()->date->toDateString());
+        $this->assertSame($date, StockMovement::findOrFail($movement->id)->date->toDateString());
+        $this->assertSame($date, StockMovement::where('reversal_of', $movement->id)->firstOrFail()->date->toDateString());
     }
 
     public function test_invoice_show_displays_creator_and_latest_editor(): void

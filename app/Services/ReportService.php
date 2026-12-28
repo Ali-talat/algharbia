@@ -94,7 +94,9 @@ class ReportService
     /** حركة صنف: وارد/صادر والرصيد بعد كل حركة */
     public function itemCard(Item $item, string $from, string $to, ?int $warehouseId = null): array
     {
-        $all = StockMovement::with(['warehouse', 'invoice.party', 'invoice.lines'])->where('item_id', $item->id)->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
+        $all = StockMovement::with(['warehouse', 'invoice.party', 'invoice.lines'])->where('item_id', $item->id)
+            ->whereNull('reversal_of')->whereDoesntHave('reversals')
+            ->when($warehouseId, fn ($q) => $q->where('warehouse_id', $warehouseId))
             ->orderBy('date')->orderBy('id')->get();
         $open = 0.0;
         $rows = [];
@@ -226,7 +228,9 @@ class ReportService
 
     public function treasuryStatement(Treasury $t, string $from, string $to): array
     {
-        $tx = TreasuryTransaction::where('treasury_id', $t->id)->orderBy('date')->orderBy('id')->get();
+        $tx = TreasuryTransaction::where('treasury_id', $t->id)
+            ->whereNull('reversal_of')->whereDoesntHave('reversals')
+            ->orderBy('date')->orderBy('id')->get();
         $open = (float) $t->opening_balance;
         $rows = [];
         $bal = $open;

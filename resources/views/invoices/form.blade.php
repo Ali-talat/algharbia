@@ -88,20 +88,29 @@
  <label>خصم الفاتورة<input type="number" step="0.01" min="0" name="discount" x-model="disc"></label>
  <label>الإجمالي<input readonly :value="fmt(total)"></label>
  <label x-show="!isTrade">طريقة الدفع<select name="payment_type" x-model="pay"><option value="credit">آجل (على الحساب)</option><option value="cash">نقدي بالكامل</option><option value="partial">جزء نقدي والباقي آجل</option></select></label>
- <label x-show="!isTrade && pay!=='credit'">الخزينة
-  <div class="party-combobox invoice-treasury-picker" @click.outside="treasuryResultsOpen=false">
-   <input type="search" x-model="treasurySearch" @input="searchTreasuries()" @keydown.enter.prevent="selectTreasuryOnEnter()" @keydown.arrow-down.prevent="moveTreasurySelection(1)" @keydown.arrow-up.prevent="moveTreasurySelection(-1)" @keydown.escape="treasuryResultsOpen=false" role="combobox" aria-autocomplete="list" :aria-expanded="treasuryResultsOpen ? 'true' : 'false'" aria-controls="invoice-treasury-options" placeholder="ابحث باسم الخزينة أو الكود" autocomplete="off">
-   <input type="hidden" name="treasury_id" :value="treasuryId">
-   <div id="invoice-treasury-options" class="party-options" x-show="treasuryResultsOpen" x-cloak role="listbox">
-    <template x-for="(treasury, index) in filteredTreasuries" :key="'invoice-treasury-'+treasury.id">
-     <button type="button" class="party-option" :class="{active: activeTreasuryIndex === index}" role="option" :aria-selected="activeTreasuryIndex === index" @mousedown.prevent="selectTreasury(treasury.id)">
-      <span class="party-name" x-text="treasury.name"></span><span class="party-code" x-text="treasury.code + ' — الرصيد ' + treasury.balance"></span>
-     </button>
-    </template>
-    <div class="party-options-empty" x-show="filteredTreasuries.length === 0">لا توجد خزائن مطابقة</div>
-   </div>
+ <div x-show="!isTrade && pay!=='credit'" style="font-size:13px;font-weight:700;color:#52625a">
+  <span>الخزينة</span>
+  <div class="app-select" style="margin-top:6px" x-data="{ open:false }"
+       @click.outside="open=false" @keydown.escape="open=false"
+       @focusout="if (!$el.contains($event.relatedTarget)) open=false">
+    <input type="hidden" name="treasury_id" :value="treasuryId">
+    <button type="button" class="app-select-trigger" @click="open=!open" :aria-expanded="open">
+      <span x-text="treasuries.find(t => t.id == treasuryId)?.name ?? '— اختر الخزينة —'"></span>
+      <svg class="app-select-arrow" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    <div class="app-select-panel" x-show="open" x-cloak role="listbox">
+      <template x-for="t in treasuries" :key="t.id">
+        <button type="button" class="app-select-option" role="option"
+                style="justify-content:space-between;gap:10px"
+                :class="{active: t.id == treasuryId}"
+                @click="selectTreasury(t.id); open=false">
+          <span x-text="t.name"></span>
+          <small x-text="'الرصيد ' + t.balance"></small>
+        </button>
+      </template>
+    </div>
   </div>
- </label>
+</div>
  <label x-show="!isTrade && pay==='partial'">المبلغ المدفوع<input type="number" step="0.01" name="paid_amount" x-model="paid"></label>
 </div></div>
 
