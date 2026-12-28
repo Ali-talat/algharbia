@@ -45,6 +45,7 @@ class VoucherEntry extends Component
     public ?int $editingVoucherId = null;
     public bool $showPartyModal = false;
     public bool $partyResultsOpen = false;
+    public bool $isChangingStickyTreasury = false;
     public array $newParty = ['name' => '', 'phone' => '', 'address' => ''];
     public ?array $currentVoucher = null;
 
@@ -56,7 +57,7 @@ class VoucherEntry extends Component
         $this->kind = $this->mode;
         $this->showAll = $showAll;
         $this->date = \App\Services\BusinessDate::get();
-        $this->treasuryId = $this->primaryTreasuryId();
+        $this->treasuryId = (string) ($this->stickyTreasury()?->id ?? $this->primaryTreasuryId());
 
         if ($editId !== null && ! $this->showAll) {
             $this->editVoucher($editId);
@@ -208,6 +209,49 @@ class VoucherEntry extends Component
         $this->treasuryId = (string) $treasury->id;
     }
 
+    public function pinTreasury(): void
+    {
+        $this->authorizeStickyTreasuryChange();
+        $treasury = Treasury::where('active', true)->find((int) $this->treasuryId);
+        if (! $treasury) {
+            $this->addError('treasury_id', 'اختر خزينة نشطة لتثبيتها.');
+
+            return;
+        }
+
+        session()->put($this->stickyTreasurySessionKey(), (int) $treasury->id);
+        $this->treasuryId = (string) $treasury->id;
+        $this->isChangingStickyTreasury = false;
+        $this->resetValidation('treasury_id');
+    }
+
+    public function beginStickyTreasuryChange(): void
+    {
+        $this->authorizeStickyTreasuryChange();
+        if (! $this->stickyTreasury()) {
+            return;
+        }
+
+        $this->isChangingStickyTreasury = true;
+        $this->treasuryId = '';
+        $this->resetValidation('treasury_id');
+    }
+
+    public function cancelStickyTreasuryChange(): void
+    {
+        $this->authorizeStickyTreasuryChange();
+        $this->isChangingStickyTreasury = false;
+        $this->treasuryId = (string) ($this->stickyTreasury()?->id ?? $this->primaryTreasuryId());
+        $this->resetValidation('treasury_id');
+    }
+
+    public function unpinTreasury(): void
+    {
+        $this->authorizeStickyTreasuryChange();
+        session()->forget($this->stickyTreasurySessionKey());
+        $this->isChangingStickyTreasury = false;
+    }
+
     public function addParty(): void
     {
         $this->authorizePermission('parties.create');
@@ -233,12 +277,29 @@ class VoucherEntry extends Component
     public function store(VoucherService $service): void
     {
         $this->authorizeDocument($this->editingVoucherId ? 'edit' : 'create');
+        $treasuryId = $this->treasuryId;
+        if (! $this->editingVoucherId) {
+            $stickyTreasury = $this->stickyTreasury();
+            if ($this->isChangingStickyTreasury) {
+                $this->addError('treasury_id', 'ثبّت الخزينة الجديدة أو ألغِ تغييرها أولاً.');
+
+                return;
+            }
+
+            $treasuryId = (string) ($stickyTreasury?->id ?? $treasuryId);
+            if (! Treasury::where('active', true)->whereKey((int) $treasuryId)->exists()) {
+                $this->addError('treasury_id', 'اختر خزينة نشطة.');
+
+                return;
+            }
+        }
+
         $data = [
             'type' => $this->type,
             'date' => $this->date,
             'party_id' => $this->kind === 'party' ? (int) $this->partyId : null,
             'category' => $this->kind === 'expense' ? $this->category : null,
-            'treasury_id' => (int) $this->treasuryId,
+            'treasury_id' => (int) $treasuryId,
             'amount' => $this->amount,
             'pay_method' => $this->payMethod,
             'cheque_no' => $this->chequeNo,
@@ -383,7 +444,8 @@ class VoucherEntry extends Component
         $this->previousPartyId = '';
         $this->selectedPartySearch = '';
         $this->clearPendingPartyChange();
-        $this->treasuryId = $this->primaryTreasuryId();
+        $this->treasuryId = (string) ($this->stickyTreasury()?->id ?? $this->primaryTreasuryId());
+        $this->isChangingStickyTreasury = false;
         $this->category = '';
         $this->amount = '';
         $this->payMethod = 'cash';
@@ -492,6 +554,37 @@ class VoucherEntry extends Component
         return (string) (Treasury::where('active', true)->where('code', '1')->value('id') ?? '');
     }
 
+    private function stickyTreasurySessionKey(): string
+    {
+        abort_unless(auth()->id() !== null, 403);
+
+        return 'voucher_sticky_treasury_user_'.auth()->id();
+    }
+
+    private function stickyTreasury(): ?Treasury
+    {
+        $key = $this->stickyTreasurySessionKey();
+        $treasuryId = session()->get($key);
+        if ($treasuryId === null) {
+            return null;
+        }
+
+        $treasury = is_numeric($treasuryId)
+            ? Treasury::where('active', true)->find((int) $treasuryId)
+            : null;
+        if (! $treasury) {
+            session()->forget($key);
+        }
+
+        return $treasury;
+    }
+
+    private function authorizeStickyTreasuryChange(): void
+    {
+        $this->authorizeDocument('create');
+        abort_if($this->showAll || $this->editingVoucherId !== null, 403);
+    }
+
     private function voucherIds(): array
     {
         if ($this->showAll) {
@@ -568,6 +661,13 @@ class VoucherEntry extends Component
 
     public function render()
     {
+        $stickyTreasury = $this->stickyTreasury();
+        if (! $stickyTreasury) {
+            $this->isChangingStickyTreasury = false;
+        } elseif (! $this->showAll && ! $this->editingVoucherId && ! $this->isChangingStickyTreasury) {
+            $this->treasuryId = (string) $stickyTreasury->id;
+        }
+
         $ids = array_values(array_unique(array_map('intval', session('sess.voucher.'.$this->type, []))));
         $recent = $ids
             ? Voucher::with(['party', 'treasury'])->whereIn('id', $ids)->orderBy('no')->get()
@@ -581,6 +681,8 @@ class VoucherEntry extends Component
         return view('livewire.voucher-entry', [
             'parties' => $this->partyOptions(),
             'treasuries' => $this->treasuryOptions(),
+            'stickyTreasury' => $stickyTreasury,
+            'isTreasuryLocked' => $stickyTreasury !== null && ! $this->isChangingStickyTreasury && ! $this->editingVoucherId,
             'filterTreasuries' => Treasury::where('active', true)->orderByRaw('CAST(code AS UNSIGNED)')->get(),
             'recent' => $recent,
             'list' => $list,

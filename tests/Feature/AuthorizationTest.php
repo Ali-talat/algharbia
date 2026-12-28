@@ -284,6 +284,11 @@ class AuthorizationTest extends TestCase
             ->call('store', ['type' => 'sale'])
             ->assertForbidden();
 
+        Livewire::actingAs($this->reader)
+            ->test(VoucherEntry::class, ['type' => 'receipt'])
+            ->call('pinTreasury')
+            ->assertForbidden();
+
         $voucher = app(VoucherService::class)->create([
             'type' => 'receipt',
             'date' => '2026-10-15',
@@ -296,6 +301,19 @@ class AuthorizationTest extends TestCase
             ->test(VoucherEntry::class, ['type' => 'receipt'])
             ->call('cancelVoucher', $voucher->id, 'محاولة إلغاء')
             ->assertForbidden();
+    }
+
+    public function test_logout_clears_user_scoped_sticky_treasury_session_state(): void
+    {
+        $sessionKey = 'voucher_sticky_treasury_user_'.$this->owner->id;
+
+        $this->actingAs($this->owner)
+            ->withSession([$sessionKey => Treasury::firstOrFail()->id])
+            ->post(route('logout'))
+            ->assertRedirect(route('login'))
+            ->assertSessionMissing($sessionKey);
+
+        $this->assertGuest();
     }
 
     private function makeUser(string $email, string $roleName): User

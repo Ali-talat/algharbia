@@ -1594,6 +1594,121 @@ class AccountingTest extends TestCase
             ->assertSee($this->main->name);
     }
 
+    public function test_sticky_treasury_is_shared_across_voucher_types_and_scoped_per_user(): void
+    {
+        $stickyTreasury = Treasury::where('code', '2')->firstOrFail();
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('treasuryId', (string) $stickyTreasury->id)
+            ->call('pinTreasury')
+            ->assertHasNoErrors()
+            ->assertSet('treasuryId', (string) $stickyTreasury->id)
+            ->assertSee('voucher-sticky-treasury-status', false)
+            ->assertSee('<select wire:model="treasuryId" required disabled>', false)
+            ->assertSee('wire:click="beginStickyTreasuryChange"', false)
+            ->assertSee('wire:click="unpinTreasury"', false)
+            ->assertSee($stickyTreasury->name);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'payment', 'mode' => 'party'])
+            ->assertSet('treasuryId', (string) $stickyTreasury->id)
+            ->assertSee($stickyTreasury->name);
+
+        $otherUser = User::create([
+            'name' => 'محاسب آخر',
+            'email' => 'other-accountant@example.test',
+            'password' => 'password123',
+            'role' => 'accountant',
+        ]);
+
+        Livewire::actingAs($otherUser)
+            ->test(VoucherEntry::class, ['type' => 'payment', 'mode' => 'party'])
+            ->assertSet('treasuryId', (string) $this->main->id)
+            ->assertDontSee('voucher-sticky-treasury-status', false);
+    }
+
+    public function test_sticky_treasury_change_is_confirmed_and_controls_new_voucher_posting(): void
+    {
+        $firstStickyTreasury = Treasury::where('code', '2')->firstOrFail();
+        $replacementTreasury = Treasury::where('code', '3')->firstOrFail();
+
+        $component = Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('treasuryId', (string) $firstStickyTreasury->id)
+            ->call('pinTreasury')
+            ->call('beginStickyTreasuryChange')
+            ->assertSet('isChangingStickyTreasury', true)
+            ->assertSet('treasuryId', '')
+            ->assertSee('wire:click="cancelStickyTreasuryChange"', false)
+            ->call('store')
+            ->assertHasErrors('treasury_id')
+            ->call('cancelStickyTreasuryChange')
+            ->assertSet('isChangingStickyTreasury', false)
+            ->assertSet('treasuryId', (string) $firstStickyTreasury->id)
+            ->call('beginStickyTreasuryChange')
+            ->set('treasuryId', (string) $replacementTreasury->id)
+            ->call('pinTreasury')
+            ->assertHasNoErrors()
+            ->assertSet('isChangingStickyTreasury', false)
+            ->set('treasuryId', (string) $this->main->id)
+            ->assertSet('treasuryId', (string) $replacementTreasury->id)
+            ->set('partySearch', $this->client->name)
+            ->call('selectParty', $this->client->id)
+            ->set('date', '2026-12-10')
+            ->set('amount', '250')
+            ->set('description', 'سند بالخزينة المثبتة')
+            ->call('store')
+            ->assertHasNoErrors()
+            ->assertSet('treasuryId', (string) $replacementTreasury->id);
+
+        $voucher = Voucher::where('description', 'سند بالخزينة المثبتة')->firstOrFail();
+        $this->assertSame($replacementTreasury->id, $voucher->treasury_id);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'payment', 'mode' => 'party'])
+            ->assertSet('treasuryId', (string) $replacementTreasury->id)
+            ->call('unpinTreasury')
+            ->assertDontSee('voucher-sticky-treasury-status', false);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'payment', 'mode' => 'party'])
+            ->assertSet('treasuryId', (string) $this->main->id)
+            ->assertDontSee('voucher-sticky-treasury-status', false);
+    }
+
+    public function test_sticky_treasury_does_not_change_treasury_on_existing_vouchers(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-01',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 100,
+            'description' => 'سند قديم',
+        ]);
+        $stickyTreasury = Treasury::where('code', '2')->firstOrFail();
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('treasuryId', (string) $stickyTreasury->id)
+            ->call('pinTreasury')
+            ->call('editVoucher', $voucher->id)
+            ->assertSet('treasuryId', (string) $this->main->id)
+            ->set('amount', '125')
+            ->call('store')
+            ->assertHasNoErrors();
+
+        $this->assertSame($this->main->id, $voucher->fresh()->treasury_id);
+        $this->assertSame('125.00', $voucher->fresh()->amount);
+    }
+
+    public function test_inactive_treasury_cannot_be_pinned(): void
+    {
+        $inactiveTreasury = Treasury::where('code', '2')->firstOrFail();
+        $inactiveTreasury->update(['active' => false]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->set('treasuryId', (string) $inactiveTreasury->id)
+            ->call('pinTreasury')
+            ->assertHasErrors('treasury_id')
+            ->assertDontSee('voucher-sticky-treasury-status', false);
+    }
+
     public function test_voucher_party_enter_selects_first_match(): void
     {
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])

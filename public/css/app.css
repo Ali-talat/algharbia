@@ -352,6 +352,22 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .voucher-form-grid>.voucher-field>.voucher-field-label{display:block;height:20px;line-height:20px;font-size:13px;color:#34495e}
 .voucher-form-grid>.voucher-field>.voucher-field-control{width:100%;height:42px;margin:5px 0 0;align-self:start}
 .voucher-form-grid>.voucher-field>.voucher-field-control>input,.voucher-form-grid>.voucher-field>.voucher-field-control>select{width:100%;min-width:0;height:42px;margin:0;padding:0 11px;box-sizing:border-box}
+.voucher-sticky-treasury-status{display:flex;align-items:center;gap:8px;margin:0 16px 8px;padding:8px 11px;border:1px solid #cfe2d7;border-radius:8px;background:#f3faf6;color:#38564a;font-size:13px;font-weight:700}
+.voucher-sticky-treasury-status svg{width:18px;height:18px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.voucher-sticky-treasury-status strong{color:var(--green-dark)}
+.voucher-sticky-treasury-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 16px 12px}
+.voucher-sticky-treasury-actions .voucher-sticky-treasury-button{display:inline-flex;flex:0 1 auto;min-width:176px;min-height:46px;align-items:center;justify-content:center;padding:10px 18px;border:1px solid transparent;border-radius:10px;font-size:15px;font-weight:800;transition:background .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+.voucher-sticky-treasury-button--pin{background:linear-gradient(135deg,var(--green),var(--green-dark));color:#fff;box-shadow:0 6px 14px rgba(22,125,105,.2)}
+.voucher-sticky-treasury-button--change{background:#edf7f3;border-color:#b9d8cb!important;color:var(--green-dark)}
+.voucher-sticky-treasury-button--unpin{background:#fff7e8;border-color:#ead6a6!important;color:#8a641c}
+.voucher-sticky-treasury-button--cancel{background:#f3f6f5;border-color:#dbe5df!important;color:#52625a}
+.voucher-sticky-treasury-actions .voucher-sticky-treasury-button:hover{transform:translateY(-1px);filter:none}
+.voucher-sticky-treasury-button--pin:hover{background:linear-gradient(135deg,#126d5c,#0d4f46);box-shadow:0 8px 18px rgba(22,125,105,.25)}
+.voucher-sticky-treasury-button--change:hover{background:#e2f1e9;color:#105b50}
+.voucher-sticky-treasury-button--unpin:hover{background:#fff0d2;color:#765416}
+.voucher-sticky-treasury-button--cancel:hover{background:#e9efec;color:#344a40}
+.voucher-sticky-treasury-actions .voucher-sticky-treasury-button:focus-visible{outline:3px solid rgba(22,125,105,.22);outline-offset:2px}
+.voucher-sticky-treasury-actions .voucher-sticky-treasury-button:disabled{opacity:.6;cursor:wait;transform:none}
 .party-picker{width:100%;height:42px;display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:6px;margin:0}
 .party-picker.voucher-picker-single{grid-template-columns:minmax(0,1fr)}
 .voucher-form-grid>label>.voucher-field-control>.party-combobox{width:100%;height:42px}

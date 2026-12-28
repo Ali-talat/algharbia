@@ -66,7 +66,7 @@
             <label class="voucher-field voucher-treasury-field">
                 <span class="voucher-field-label">{{ $type === 'receipt' ? 'الخزينة المستلِمة' : 'الخزينة الدافعة' }}</span>
                 <div class="voucher-field-control">
-                    <select wire:model="treasuryId" required>
+                    <select wire:model="treasuryId" required @disabled($isTreasuryLocked)>
                         <option value="">اختر الخزينة</option>
                         @foreach($treasuries as $treasury)
                             <option value="{{ $treasury->id }}">{{ $treasury->name }}</option>
@@ -93,6 +93,28 @@
                 @error('pay_method') <span class="voucher-field-error">{{ $message }}</span> @enderror
             </label>
         </div>
+
+        @if($stickyTreasury)
+            <div class="voucher-sticky-treasury-status" role="status">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
+                <span>الخزينة المثبتة للسندات الجديدة: <strong>{{ $stickyTreasury->name }}</strong></span>
+            </div>
+        @endif
+        @if(!$editingVoucherId)
+            <div class="voucher-sticky-treasury-actions">
+                @if($stickyTreasury)
+                    @if($isChangingStickyTreasury)
+                        <button type="button" class="btn voucher-sticky-treasury-button voucher-sticky-treasury-button--pin" wire:click="pinTreasury" wire:loading.attr="disabled" wire:target="pinTreasury">تثبيت الخزينة</button>
+                        <button type="button" class="btn voucher-sticky-treasury-button voucher-sticky-treasury-button--cancel" wire:click="cancelStickyTreasuryChange" wire:loading.attr="disabled" wire:target="cancelStickyTreasuryChange">إلغاء التغيير</button>
+                    @else
+                        <button type="button" class="btn voucher-sticky-treasury-button voucher-sticky-treasury-button--change" wire:click="beginStickyTreasuryChange" wire:loading.attr="disabled" wire:target="beginStickyTreasuryChange">تغيير الخزينة</button>
+                        <button type="button" class="btn voucher-sticky-treasury-button voucher-sticky-treasury-button--unpin" wire:click="unpinTreasury" wire:loading.attr="disabled" wire:target="unpinTreasury">إلغاء التثبيت</button>
+                    @endif
+                @else
+                    <button type="button" class="btn voucher-sticky-treasury-button voucher-sticky-treasury-button--pin" wire:click="pinTreasury" wire:loading.attr="disabled" wire:target="pinTreasury">تثبيت الخزينة</button>
+                @endif
+            </div>
+        @endif
 
         @if($payMethod === 'check')
             <div class="voucher-cheque-grid">
@@ -126,7 +148,7 @@
             @if($editingVoucherId)
                 <button type="button" class="btn light" wire:click="cancelEdit">إلغاء التعديل</button>
             @endif
-            <button type="submit" class="btn voucher-save-button" wire:loading.attr="disabled" wire:target="store">
+            <button type="submit" class="btn voucher-save-button" wire:loading.attr="disabled" wire:target="store" @disabled($stickyTreasury && $isChangingStickyTreasury)>
                 {{ $editingVoucherId ? 'حفظ التعديلات' : 'حفظ المستند' }}
             </button>
         </div>
