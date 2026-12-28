@@ -2,9 +2,10 @@
 @php
     $m = 'gharbia-mask-'.uniqid();
     $pdfVariant = $variant === 'pdf';
-    $bodyColor = $pdfVariant ? '#167d69' : '#fff';
-    $tailColor = $pdfVariant ? '#e6a51e' : '#f2b630';
-    $footColor = $pdfVariant ? '#e6a51e' : '#fff';
+    $coloredVariant = $pdfVariant || $variant === 'colored';
+    $bodyColor = $coloredVariant ? '#167d69' : '#fff';
+    $tailColor = $coloredVariant ? '#e6a51e' : '#f2b630';
+    $footColor = $coloredVariant ? '#e6a51e' : '#fff';
 @endphp
 <svg xmlns="http://www.w3.org/2000/svg"
      viewBox="22 14 156 176"
