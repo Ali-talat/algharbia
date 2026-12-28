@@ -11,7 +11,7 @@ php artisan key:generate
 php artisan migrate --seed
 php artisan serve
 ```
-4. افتح http://localhost:8000 — الدخول: `admin@algharbia.test` / `ChangeMe123!` (غيّر كلمة المرور فورًا من «المستخدمون»).
+
 
 ## الاختبارات والتحقق
 ```

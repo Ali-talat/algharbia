@@ -90,7 +90,7 @@
  <label x-show="!isTrade">طريقة الدفع<select name="payment_type" x-model="pay"><option value="credit">آجل (على الحساب)</option><option value="cash">نقدي بالكامل</option><option value="partial">جزء نقدي والباقي آجل</option></select></label>
  <div x-show="!isTrade && pay!=='credit'" style="font-size:13px;font-weight:700;color:#52625a">
   <span>الخزينة</span>
-  <div class="app-select" style="margin-top:6px" x-data="{ open:false }"
+  <div class="app-select invoice-treasury-select" style="margin-top:6px" x-data="{ open:false }"
        @click.outside="open=false" @keydown.escape="open=false"
        @focusout="if (!$el.contains($event.relatedTarget)) open=false">
     <input type="hidden" name="treasury_id" :value="treasuryId">
@@ -101,11 +101,9 @@
     <div class="app-select-panel" x-show="open" x-cloak role="listbox">
       <template x-for="t in treasuries" :key="t.id">
         <button type="button" class="app-select-option" role="option"
-                style="justify-content:space-between;gap:10px"
                 :class="{active: t.id == treasuryId}"
                 @click="selectTreasury(t.id); open=false">
           <span x-text="t.name"></span>
-          <small x-text="'الرصيد ' + t.balance"></small>
         </button>
       </template>
     </div>
