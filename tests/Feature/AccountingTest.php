@@ -1259,27 +1259,33 @@ class AccountingTest extends TestCase
             ->assertSee('السندات المسجَّلة في هذه الجلسة')
             ->assertDontSee('voucher-list-toolbar', false)
             ->assertSee('aria-autocomplete="list"', false)
-            ->assertSee('party-picker voucher-picker-single', false)
-            ->assertSee('treasury-dropdown-trigger', false);
+            ->assertSee('wire:model="treasuryId"', false)
+            ->assertSee('<option value="">اختر الخزينة</option>', false)
+            ->assertDontSee('treasury-dropdown-trigger', false)
+            ->assertDontSee('اكتب اسم الخزينة أو الكود');
     }
 
     public function test_receipt_livewire_entry_saves_and_opens_session_preview(): void
     {
+        $otherTreasury = Treasury::where('code', '2')->firstOrFail();
+
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->assertSet('treasuryId', (string) $this->main->id)
             ->set('partySearch', $this->client->name)
             ->call('selectParty', $this->client->id)
-            ->set('treasurySearch', $this->main->name)
-            ->call('selectTreasury', $this->main->id)
+            ->set('treasuryId', (string) $otherTreasury->id)
             ->set('date', '2026-12-04')
             ->set('amount', '250')
             ->set('payMethod', 'cash')
             ->set('description', 'قبض تجريبي')
             ->call('store')
             ->assertHasNoErrors()
+            ->assertSet('treasuryId', (string) $this->main->id)
             ->assertDispatched('focus-voucher-party');
 
         $voucher = Voucher::where('description', 'قبض تجريبي')->firstOrFail();
         $this->assertSame('2026-12-04', $voucher->date->toDateString());
+        $this->assertSame($otherTreasury->id, $voucher->treasury_id);
 
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
             ->assertSee('window.getSelection()?.toString()', false)
@@ -1575,50 +1581,27 @@ class AccountingTest extends TestCase
             ->assertSee('تصنيف اختبار 1');
     }
 
-    public function test_treasury_picker_opens_as_dropdown_and_filters_by_name_or_code(): void
+    public function test_treasury_selector_is_a_dropdown_without_search(): void
     {
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
-            ->assertSee('treasury-dropdown-trigger', false)
-            ->assertSee('اختر الخزينة')
-            ->set('treasuryResultsOpen', true)
+            ->assertSee('wire:model="treasuryId"', false)
+            ->assertSee('<option value="">اختر الخزينة</option>', false)
             ->assertSee($this->main->name)
-            ->set('treasurySearch', $this->main->code)
-            ->assertSee($this->main->name)
-            ->assertSee($this->main->code)
+            ->assertDontSee('treasurySearch')
+            ->assertDontSee('اكتب اسم الخزينة أو الكود')
             ->call('selectTreasury', $this->main->id)
             ->assertSet('treasuryId', (string) $this->main->id)
-            ->assertSet('selectedTreasuryLabel', $this->main->code.' — '.$this->main->name)
-            ->assertSet('treasuryResultsOpen', false)
             ->assertSee($this->main->name);
     }
 
-    public function test_voucher_party_enter_selects_first_match_and_treasury_arrows_navigate_options(): void
+    public function test_voucher_party_enter_selects_first_match(): void
     {
-        $treasuries = Treasury::where('active', true)
-            ->orderByRaw('CAST(code AS UNSIGNED)')
-            ->limit(20)
-            ->get();
-        $firstTreasury = $treasuries->firstOrFail();
-        $secondTreasury = $treasuries->get(1);
-        $this->assertNotNull($secondTreasury);
-
         Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
             ->assertSee('wire:keydown.enter.prevent="selectFirstParty"', false)
-            ->assertSee('wire:keydown.down.prevent="moveTreasurySelection(1)"', false)
             ->set('partySearch', $this->client->name)
             ->call('selectFirstParty')
             ->assertSet('partyId', (string) $this->client->id)
-            ->assertSet('partyResultsOpen', false)
-            ->call('moveTreasurySelection', 1)
-            ->assertSet('treasuryResultsOpen', true)
-            ->assertSet('activeTreasuryIndex', 0)
-            ->call('moveTreasurySelection', 1)
-            ->assertSet('activeTreasuryIndex', 1)
-            ->call('moveTreasurySelection', -1)
-            ->assertSet('activeTreasuryIndex', 0)
-            ->call('selectActiveTreasury')
-            ->assertSet('treasuryId', (string) $firstTreasury->id)
-            ->assertSet('treasuryResultsOpen', false);
+            ->assertSet('partyResultsOpen', false);
     }
 
     public function test_invoice_list_invoice_and_party_statement_download_as_pdf(): void

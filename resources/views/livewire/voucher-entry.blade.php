@@ -66,29 +66,12 @@
             <label class="voucher-field voucher-treasury-field">
                 <span class="voucher-field-label">{{ $type === 'receipt' ? 'الخزينة المستلِمة' : 'الخزينة الدافعة' }}</span>
                 <div class="voucher-field-control">
-                <div class="party-picker voucher-picker-single treasury-dropdown" wire:click.outside="closeTreasuryPicker">
-                    <button type="button" class="treasury-dropdown-trigger" wire:click="toggleTreasuryPicker" wire:keydown.down.prevent="moveTreasurySelection(1)" wire:keydown.up.prevent="moveTreasurySelection(-1)" wire:keydown.enter.prevent="handleTreasuryTriggerEnter" wire:keydown.escape="closeTreasuryPicker" aria-haspopup="listbox" aria-controls="treasury-picker-options" aria-expanded="{{ $treasuryResultsOpen ? 'true' : 'false' }}">
-                        <span class="{{ $selectedTreasuryLabel ? '' : 'treasury-placeholder' }}">{{ $selectedTreasuryLabel ?: 'اختر الخزينة' }}</span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"></path></svg>
-                    </button>
-                    @if($treasuryResultsOpen)
-                        @php($activeTreasury = $treasuries->values()->get($activeTreasuryIndex))
-                        <div class="treasury-dropdown-panel">
-                            <input type="search" wire:model.live.debounce.150ms="treasurySearch" wire:keydown.down.prevent="moveTreasurySelection(1)" wire:keydown.up.prevent="moveTreasurySelection(-1)" wire:keydown.enter.prevent="selectActiveTreasury" wire:keydown.escape="closeTreasuryPicker" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="treasury-picker-options" aria-activedescendant="{{ $activeTreasury ? 'treasury-option-'.$activeTreasury->id : '' }}" placeholder="اكتب اسم الخزينة أو الكود" autocomplete="off">
-                            <div id="treasury-picker-options" class="treasury-dropdown-options" role="listbox">
-                            @forelse($treasuries as $treasury)
-                                <button id="treasury-option-{{ $treasury->id }}" type="button" class="party-option {{ $activeTreasuryIndex === $loop->index ? 'active' : '' }}" role="option" aria-selected="{{ $activeTreasuryIndex === $loop->index ? 'true' : 'false' }}" wire:key="treasury-option-{{ $treasury->id }}" wire:mousedown.prevent="selectTreasury({{ $treasury->id }})">
-                                    <span class="party-name">{{ $treasury->name }}</span>
-                                    <span class="party-code">{{ $treasury->code }}</span>
-                                </button>
-                            @empty
-                                <div class="party-options-empty">لا توجد نتائج مطابقة</div>
-                            @endforelse
-                            </div>
-                        </div>
-                    @endif
-                </div>
-                <input type="hidden" wire:model="treasuryId">
+                    <select wire:model="treasuryId" required>
+                        <option value="">اختر الخزينة</option>
+                        @foreach($treasuries as $treasury)
+                            <option value="{{ $treasury->id }}">{{ $treasury->name }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 @error('treasury_id') <span class="voucher-field-error">{{ $message }}</span> @enderror
             </label>

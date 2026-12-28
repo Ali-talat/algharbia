@@ -28,10 +28,7 @@ class VoucherEntry extends Component
     public ?int $pendingPartyId = null;
     public string $pendingPartySearch = '';
     public bool $showPartyChangeConfirmation = false;
-    public string $treasurySearch = '';
     public string $treasuryId = '';
-    public string $selectedTreasuryLabel = '';
-    public int $activeTreasuryIndex = -1;
     public string $category = '';
     public string $amount = '';
     public string $payMethod = 'cash';
@@ -48,7 +45,6 @@ class VoucherEntry extends Component
     public ?int $editingVoucherId = null;
     public bool $showPartyModal = false;
     public bool $partyResultsOpen = false;
-    public bool $treasuryResultsOpen = false;
     public array $newParty = ['name' => '', 'phone' => '', 'address' => ''];
     public ?array $currentVoucher = null;
 
@@ -60,6 +56,7 @@ class VoucherEntry extends Component
         $this->kind = $this->mode;
         $this->showAll = $showAll;
         $this->date = \App\Services\BusinessDate::get();
+        $this->treasuryId = $this->primaryTreasuryId();
 
         if ($editId !== null && ! $this->showAll) {
             $this->editVoucher($editId);
@@ -125,63 +122,6 @@ class VoucherEntry extends Component
     {
         $this->partyId = '';
         $this->partyResultsOpen = true;
-    }
-
-    public function updatedTreasurySearch(): void
-    {
-        $this->treasuryId = '';
-        $this->selectedTreasuryLabel = '';
-        $this->treasuryResultsOpen = true;
-        $this->activeTreasuryIndex = -1;
-    }
-
-    public function toggleTreasuryPicker(): void
-    {
-        $this->treasuryResultsOpen = ! $this->treasuryResultsOpen;
-        $this->activeTreasuryIndex = -1;
-        if ($this->treasuryResultsOpen) {
-            $this->treasurySearch = '';
-        }
-    }
-
-    public function handleTreasuryTriggerEnter(): void
-    {
-        if ($this->treasuryResultsOpen) {
-            $this->selectActiveTreasury();
-            return;
-        }
-
-        $this->toggleTreasuryPicker();
-    }
-
-    public function moveTreasurySelection(int $direction): void
-    {
-        if (! in_array($direction, [-1, 1], true)) {
-            return;
-        }
-
-        $options = $this->treasuryOptions();
-        if ($options->isEmpty()) {
-            $this->activeTreasuryIndex = -1;
-            return;
-        }
-
-        $this->treasuryResultsOpen = true;
-        if ($this->activeTreasuryIndex < 0) {
-            $this->activeTreasuryIndex = $direction > 0 ? 0 : $options->count() - 1;
-            return;
-        }
-
-        $this->activeTreasuryIndex = max(
-            0,
-            min($options->count() - 1, $this->activeTreasuryIndex + $direction)
-        );
-    }
-
-    public function closeTreasuryPicker(): void
-    {
-        $this->treasuryResultsOpen = false;
-        $this->activeTreasuryIndex = -1;
     }
 
     public function selectParty(int $partyId): void
@@ -266,31 +206,6 @@ class VoucherEntry extends Component
         }
 
         $this->treasuryId = (string) $treasury->id;
-        $this->selectedTreasuryLabel = $treasury->code.' — '.$treasury->name;
-        $this->treasurySearch = '';
-        $this->treasuryResultsOpen = false;
-        $this->activeTreasuryIndex = -1;
-    }
-
-    public function selectFirstTreasury(): void
-    {
-        $treasury = $this->treasuryOptions()->first();
-        if ($treasury) {
-            $this->selectTreasury((int) $treasury->id);
-        }
-    }
-
-    public function selectActiveTreasury(): void
-    {
-        if ($this->activeTreasuryIndex < 0) {
-            $this->selectFirstTreasury();
-            return;
-        }
-
-        $treasury = $this->treasuryOptions()->values()->get($this->activeTreasuryIndex);
-        if ($treasury) {
-            $this->selectTreasury((int) $treasury->id);
-        }
     }
 
     public function addParty(): void
@@ -382,8 +297,6 @@ class VoucherEntry extends Component
         $this->selectedPartySearch = $this->partySearch;
         $this->clearPendingPartyChange();
         $this->treasuryId = (string) $voucher->treasury_id;
-        $this->selectedTreasuryLabel = $voucher->treasury->code.' — '.$voucher->treasury->name;
-        $this->treasurySearch = '';
         $this->category = $voucher->category ?? '';
         $this->amount = (string) $voucher->amount;
         $this->payMethod = $voucher->pay_method;
@@ -394,8 +307,6 @@ class VoucherEntry extends Component
         $this->description = $voucher->description ?? '';
         $this->currentVoucher = null;
         $this->partyResultsOpen = false;
-        $this->treasuryResultsOpen = false;
-        $this->activeTreasuryIndex = -1;
         $this->resetValidation();
     }
 
@@ -472,10 +383,7 @@ class VoucherEntry extends Component
         $this->previousPartyId = '';
         $this->selectedPartySearch = '';
         $this->clearPendingPartyChange();
-        $this->treasurySearch = '';
-        $this->treasuryId = '';
-        $this->selectedTreasuryLabel = '';
-        $this->activeTreasuryIndex = -1;
+        $this->treasuryId = $this->primaryTreasuryId();
         $this->category = '';
         $this->amount = '';
         $this->payMethod = 'cash';
@@ -574,22 +482,14 @@ class VoucherEntry extends Component
 
     private function treasuryOptions()
     {
-        $query = Treasury::where('active', true);
-        $search = trim($this->treasurySearch);
-        if ($search !== '') {
-            if (preg_match('/^\d{1,3}$/', $search)) {
-                $query->where('code', $search);
-            } else {
-                $query->where(function ($query) use ($search) {
-                    $query->where('name', 'like', '%'.$search.'%')
-                        ->orWhere('code', 'like', '%'.$search.'%');
-                });
-            }
-        }
-
-        return $query->orderByRaw('CAST(code AS UNSIGNED)')
-            ->limit(20)
+        return Treasury::where('active', true)
+            ->orderByRaw('CAST(code AS UNSIGNED)')
             ->get();
+    }
+
+    private function primaryTreasuryId(): string
+    {
+        return (string) (Treasury::where('active', true)->where('code', '1')->value('id') ?? '');
     }
 
     private function voucherIds(): array
