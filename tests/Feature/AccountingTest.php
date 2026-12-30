@@ -1537,7 +1537,7 @@ class AccountingTest extends TestCase
             ->assertSee($creator->name)
             ->assertSee('تاريخ الإضافة: '.$createdAt)
             ->assertSee('تعديل السند')
-            ->assertSee(route('vouchers.index', ['type' => 'receipt', 'mode' => 'party', 'edit' => $voucher->id]).'#voucher-form', false);
+            ->assertSee(route('vouchers.index', ['type' => 'receipt', 'mode' => 'party', 'edit' => $voucher->id]).'#voucher-form');
 
         $editor = User::create([
             'name' => 'مستخدم عدّل السند',
@@ -2062,8 +2062,10 @@ class AccountingTest extends TestCase
             ->assertSee('إضافة عميل جديد')
             ->assertDontSee('name="ref_no"', false)
             ->assertSee('@keydown.enter.prevent="selectPartyOnEnter()"', false)
-            ->assertSee('@keydown.enter.prevent="selectTreasuryOnEnter()"', false)
-            ->assertSee('ابحث باسم الخزينة أو الكود')
+            ->assertSee('class="app-select invoice-treasury-select"', false)
+            ->assertSee('role="listbox"', false)
+            ->assertSee('class="app-select-option"', false)
+            ->assertSee('@click="selectTreasury(t.id); open=false"', false)
             ->assertSee('value="'.$this->raw->id.'" selected', false);
     }
 
