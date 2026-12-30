@@ -185,9 +185,15 @@ class DocumentViewer extends Component
 
     private function openVoucher(int $id): void
     {
-        $voucher = Voucher::with(['party', 'treasury'])->findOrFail($id);
+        $voucher = Voucher::with(['party', 'treasury', 'creator'])->findOrFail($id);
         $resource = $voucher->type === 'receipt' ? 'receipts' : 'payments';
         abort_unless(auth()->user()?->can("{$resource}.view"), 403, 'ليس لديك صلاحية لعرض هذا المستند.');
+        $lastEdit = ActivityLog::with('user')
+            ->where('loggable_type', $voucher->getMorphClass())
+            ->where('loggable_id', $voucher->id)
+            ->where('action', 'تعديل')
+            ->latest('id')
+            ->first();
 
         $ids = Voucher::where('type', $voucher->type)
             ->orderByDesc('date')
@@ -200,6 +206,8 @@ class DocumentViewer extends Component
         $this->document = [
             'kind' => 'voucher',
             'id' => $voucher->id,
+            'type' => $voucher->type,
+            'mode' => $voucher->party_id ? 'party' : 'expense',
             'no' => $voucher->no,
             'title' => $voucher->title(),
             'date' => $voucher->date->format('d/m/Y'),
@@ -214,6 +222,11 @@ class DocumentViewer extends Component
             'chequeStatus' => $voucher->cheque_status ? (Voucher::CHEQUE[$voucher->cheque_status] ?? $voucher->cheque_status) : null,
             'description' => $voucher->description,
             'status' => $voucher->status,
+            'creator' => $voucher->creator?->name ?? 'غير معروف',
+            'createdAt' => $voucher->created_at?->format('d/m/Y H:i') ?? '—',
+            'editor' => $lastEdit ? ($lastEdit->user?->name ?? 'غير معروف') : null,
+            'editedAt' => $lastEdit?->created_at?->format('d/m/Y H:i'),
+            'canEdit' => auth()->user()?->can("{$resource}.edit") ?? false,
             'hasPrevious' => $index !== false && $index < count($ids) - 1,
             'hasNext' => $index !== false && $index > 0,
         ];

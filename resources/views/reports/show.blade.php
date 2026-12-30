@@ -93,7 +93,11 @@
              <td>{{ \Carbon\Carbon::parse($e['d'])->format('d/m/Y') }}</td>
              <td class="document-number">{{ $e['n'] }}</td>
              <td class="statement-description">
-               <b>{{ $e['t'] }}</b>
+               @if(!empty($e['id']) && (isset($e['type']) || !empty($e['document_kind'])))
+                 <button type="button" class="statement-document-link" data-open-document="{{ !empty($e['document_kind']) ? $e['document_kind'] : 'invoice' }}" data-document-id="{{ $e['id'] }}">{{ $e['t'] }}</button>
+               @else
+                 <b>{{ $e['t'] }}</b>
+               @endif
                @if(!empty($e['lines']))
                  <div class="statement-lines">
                    @foreach($e['lines'] as $line)

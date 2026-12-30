@@ -190,12 +190,24 @@ class InvoiceService
             if (empty($d['warehouse_id'])) {
                 $err['warehouse_id'] = 'اختر المخزن.';
             }
+            $linkedSaleWarehouseLocked = $editing
+                && $editing->type === 'sale'
+                && $editing->linked_invoice_id;
+            if ($linkedSaleWarehouseLocked && (int) $editing->warehouse_id !== (int) $d['warehouse_id']) {
+                $err['warehouse_id'] = 'لا يمكن تغيير مخزن فاتورة البيع المرتبطة بفاتورة أخرى.';
+            }
             $sub = collect($d['lines'])->sum(fn ($l) => $l['qty'] * $l['price'] - $l['discount']);
             if ($d['discount'] < 0 || $d['discount'] > $sub + 0.005) {
                 $err['discount'] = 'خصم الفاتورة أكبر من إجمالي الأصناف.';
             }
             if (! empty($d['warehouse_id']) && $this->isTrade($d['warehouse_id'])) {
-                if ($d['type'] === 'sale' && ! ($d['_internal'] ?? false)) {
+                $linkedTradeSale = $linkedSaleWarehouseLocked
+                    && (int) $editing->warehouse_id === (int) $d['warehouse_id']
+                    && Invoice::whereKey($editing->linked_invoice_id)
+                        ->where('type', 'purchase')
+                        ->where('warehouse_id', $d['warehouse_id'])
+                        ->exists();
+                if ($d['type'] === 'sale' && ! ($d['_internal'] ?? false) && ! $linkedTradeSale) {
                     $err['warehouse_id'] = 'لا يُباع مباشرة من مخزن النشاط التجاري؛ يتم البيع من داخل فاتورة الشراء.';
                 }
                 if ($d['type'] === 'purchase' && empty($d['sale']['party_id']) && ! $editing) {

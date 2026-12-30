@@ -80,6 +80,10 @@
                             <div><b>حالة الشيك</b>{{ $document['chequeStatus'] ?? '—' }}</div>
                         @endif
                         @if($document['description'])<div><b>البيان</b>{{ $document['description'] }}</div>@endif
+                        <div><b>أضافها</b>{{ $document['creator'] }}<small class="voucher-audit-date">تاريخ الإضافة: {{ $document['createdAt'] }}</small></div>
+                        @if($document['editor'])
+                            <div><b>عدلها</b>{{ $document['editor'] }}<small class="voucher-audit-date">تاريخ آخر تعديل: {{ $document['editedAt'] }}</small></div>
+                        @endif
                     </div>
                 @endif
 
@@ -93,6 +97,8 @@
                                 <a class="btn" href="{{ $document['editUrl'] }}" wire:click="closeDocument">تعديل الفاتورة</a>
                             @endif
                             <a class="btn light" href="{{ route('invoices.pdf', $document['id']) }}" target="_blank" wire:click="closeDocument">تنزيل PDF</a>
+                        @elseif($document['status'] === 'posted' && $document['canEdit'])
+                            <a class="btn" href="{{ route('vouchers.index', ['type' => $document['type'], 'mode' => $document['mode'], 'edit' => $document['id']]) }}#voucher-form" wire:click="closeDocument">تعديل السند</a>
                         @endif
                     </div>
                     <div style="text-align:left">

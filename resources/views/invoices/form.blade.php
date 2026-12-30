@@ -2,6 +2,7 @@
 @section('content')
 @php
  $T = \App\Models\Invoice::TYPES; $note = in_array($type,['pdebit','scredit']); $edit = (bool)$invoice;
+ $warehouseLocked = $edit && $type === 'sale' && $invoice->linked_invoice_id;
  $blank = ['item_id'=>'','item_code'=>'','item_name'=>'','qty'=>'','price'=>'','discount'=>0,'item_results_open'=>false,'item_active_index'=>-1];
  $map = fn($ls)=>$ls->map(fn($l)=>['item_id'=>$l->item_id,'item_code'=>(string)$l->item->code,'item_name'=>$l->item->name,'qty'=>(float)$l->qty,'price'=>(float)$l->price,'discount'=>(float)$l->discount,'item_results_open'=>false,'item_active_index'=>-1])->values()->all();
  $rows = $edit && !$note
@@ -48,7 +49,7 @@
    </div>
   </div>
  </label>
- @unless($note)<label>المخزن<select name="warehouse_id" x-model="wh" required><option value="">— اختر —</option>@foreach($warehouses as $w)<option value="{{ $w->id }}" @selected((string)($cfg['wh'] ?? '') === (string)$w->id)>{{ $w->name }} ({{ $w->code }})</option>@endforeach</select></label>@endunless
+ @unless($note)<label>المخزن<select name="warehouse_id" x-model="wh" required @disabled($warehouseLocked)><option value="">— اختر —</option>@foreach($warehouses as $w)<option value="{{ $w->id }}" @selected((string)($cfg['wh'] ?? '') === (string)$w->id)>{{ $w->name }} ({{ $w->code }})</option>@endforeach</select>@if($warehouseLocked)<input type="hidden" name="warehouse_id" value="{{ $invoice->warehouse_id }}">@endif</label>@endunless
  <label>التاريخ
    <x-date-input name="date" :value="old('date', $edit ? $invoice->date->toDateString() : \App\Services\BusinessDate::get())" required />
  </label>
@@ -160,14 +161,12 @@
     </section>
 </div>
 @isset($recent)
-<section class="recent-invoices">
+<section class="recent-invoices" x-show="recent.length > 0" x-cloak>
     <div class="top" style="margin-top:26px">
         <h2>{{ $T[$type]['list'] }} المسجَّلة في هذه الجلسة
             <span class="recent-count" x-text="recent.length"></span>
         </h2>
-        @if($recent->isNotEmpty())
-            <button type="button" class="btn light sm" @click="clearRecent()">مسح القائمة</button>
-        @endif
+        <button type="button" class="btn light sm" x-show="recent.length > 0" @click="clearRecent()">مسح القائمة</button>
     </div>
     <p class="muted">اضغط على أي مستند، أو استخدم الأسهم وEnter للمراجعة.</p>
     <div class="card recent-invoices-card">

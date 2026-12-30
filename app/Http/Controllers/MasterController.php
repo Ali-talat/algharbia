@@ -13,6 +13,7 @@ use App\Services\StockService;
 use App\Services\Support;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 
 /** الأطراف، الأصناف، المخازن، الخزائن، المستخدمون */
@@ -85,7 +86,8 @@ class MasterController extends Controller
     public function parties(Request $r, PartyLedger $ledger)
     {
         $q = trim((string) $r->query('q'));
-        $parties = Party::query()
+        $balanceView = in_array($r->query('balance'), ['debtors', 'creditors'], true) ? $r->query('balance') : 'all';
+        $query = Party::query()
             ->when($q !== '', fn ($query) => $query->where(fn ($query) => $query
                 ->where('name', 'like', "%{$q}%")
                 ->orWhere('code', $q)))
@@ -99,12 +101,26 @@ class MasterController extends Controller
                 WHEN latest_invoice_activity >= latest_voucher_activity THEN latest_invoice_activity
                 ELSE latest_voucher_activity
             END DESC')
-            ->orderByRaw('CAST(code AS UNSIGNED)')
-            ->paginate(25)
-            ->withQueryString();
-        $parties->getCollection()->each(fn ($party) => $party->live = $ledger->balance($party));
+            ->orderByRaw('CAST(code AS UNSIGNED)');
 
-        return view('parties.index', ['parties' => $parties, 'q' => $q]);
+        if ($balanceView === 'all') {
+            $parties = $query->paginate(25)->withQueryString();
+            $parties->getCollection()->each(fn ($party) => $party->live = $ledger->balance($party));
+        } else {
+            $matches = $query->get();
+            $matches->each(fn ($party) => $party->live = $ledger->balance($party));
+            $matches = $matches->filter(fn ($party) => $balanceView === 'debtors' ? $party->live > 0 : $party->live < 0);
+            $page = max((int) $r->query('page', 1), 1);
+            $parties = new LengthAwarePaginator(
+                $matches->forPage($page, 25)->values(),
+                $matches->count(),
+                25,
+                $page,
+                ['path' => $r->url(), 'query' => $r->query()]
+            );
+        }
+
+        return view('parties.index', ['parties' => $parties, 'q' => $q, 'balanceView' => $balanceView]);
     }
 
     public function partyStore(Request $r)

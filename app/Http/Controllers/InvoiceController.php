@@ -100,7 +100,11 @@ class InvoiceController extends Controller
         abort_if($invoice->status === 'cancelled', 404);
         $invoice->load(['lines', 'children.lines']);
 
-        return view('invoices.form', $this->formData($invoice->type) + ['invoice' => $invoice, 'prev' => $this->neighbour($invoice, '<'), 'next' => $this->neighbour($invoice, '>')]);
+        $lockedWarehouseId = $invoice->type === 'sale' && $invoice->linked_invoice_id
+            ? $invoice->warehouse_id
+            : null;
+
+        return view('invoices.form', $this->formData($invoice->type, $lockedWarehouseId) + ['invoice' => $invoice, 'prev' => $this->neighbour($invoice, '<'), 'next' => $this->neighbour($invoice, '>')]);
     }
 
     public function update(Request $r, Invoice $invoice)
@@ -184,11 +188,13 @@ class InvoiceController extends Controller
         return Invoice::where('type', $i->type)->where('status', 'posted')->where('no', $op, $i->no)->orderBy('no', $op === '<' ? 'desc' : 'asc')->first();
     }
 
-    private function formData(string $type): array
+    private function formData(string $type, ?int $lockedWarehouseId = null): array
     {
         $side = Invoice::TYPES[$type]['side'];
         $warehouses = Warehouse::where('active', true)
-            ->when($type !== 'purchase', fn ($q) => $q->where('is_trade', false))
+            ->when($type !== 'purchase', fn ($q) => $q->where(fn ($query) => $query
+                ->where('is_trade', false)
+                ->when($lockedWarehouseId, fn ($query) => $query->orWhere('id', $lockedWarehouseId))))
             ->orderBy('id')
             ->get();
 

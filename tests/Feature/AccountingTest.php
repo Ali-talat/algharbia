@@ -518,6 +518,25 @@ class AccountingTest extends TestCase
             ->assertSee('party-balance-total--credit', false);
     }
 
+    public function test_party_list_can_filter_debtors_and_creditors(): void
+    {
+        $this->sale(10, 10);
+        $this->purchase(10, 10);
+
+        $this->get(route('parties', ['balance' => 'debtors']))
+            ->assertOk()
+            ->assertSee($this->client->name)
+            ->assertDontSee($this->supplier->name)
+            ->assertSee('id="party-list-search-results"', false)
+            ->assertSee('value="debtors" selected', false);
+
+        $this->get(route('parties', ['balance' => 'creditors']))
+            ->assertOk()
+            ->assertSee($this->supplier->name)
+            ->assertDontSee($this->client->name)
+            ->assertSee('value="creditors" selected', false);
+    }
+
     public function test_party_list_orders_by_activity_count_then_latest_activity(): void
     {
         $moreActive = Party::create(['code' => '900', 'name' => 'جهة نشاط كثير']);
@@ -563,6 +582,16 @@ class AccountingTest extends TestCase
         $this->assertTrue(strpos($html, $older->name) < strpos($html, $inactive->name));
     }
 
+    public function test_party_creation_form_appears_above_search_and_list(): void
+    {
+        $html = $this->get(route('parties'))->assertOk()->getContent();
+
+        $this->assertTrue(strpos($html, 'party-create-form') < strpos($html, 'party-search-form'));
+        $this->assertTrue(strpos($html, 'party-search-form') < strpos($html, 'party-list-card'));
+        $this->assertStringContainsString('class="btn party-save-button"', $html);
+        $this->assertStringContainsString('<span aria-hidden="true">+</span> حفظ', $html);
+    }
+
     public function test_cheque_affects_treasury_only_when_cleared(): void
     {
         $before = $this->main->balance();
@@ -591,6 +620,38 @@ class AccountingTest extends TestCase
 
         $this->inv()->cancel($p, 'إلغاء');
         $this->assertSame('cancelled', $sale->fresh()->status);
+    }
+
+    public function test_linked_sale_warehouse_is_locked_when_editing(): void
+    {
+        $purchase = $this->inv()->create([
+            'type' => 'purchase',
+            'date' => '2026-10-05',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->trade->id,
+            'lines' => [$this->line(10, 10)],
+            'sale' => ['party_id' => $this->client->id, 'lines' => [$this->line(10, 12)]],
+        ]);
+        $sale = $purchase->children->firstOrFail();
+
+        $this->get(route('invoices.edit', $sale))
+            ->assertOk()
+            ->assertSee('name="warehouse_id" x-model="wh" required disabled', false)
+            ->assertSee('name="warehouse_id" value="'.$this->trade->id.'"', false);
+
+        $data = [
+            'date' => '2026-10-05',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->trade->id,
+            'payment_type' => 'credit',
+            'lines' => [$this->line(10, 12)],
+        ];
+        $this->inv()->update($sale, $data);
+        $this->assertSame($this->trade->id, $sale->fresh()->warehouse_id);
+
+        $this->expectException(ValidationException::class);
+        $data['warehouse_id'] = $this->raw->id;
+        $this->inv()->update($sale->fresh(), $data);
     }
 
     public function test_purchase_viewer_shows_reference_and_linked_sale_number_for_trade_warehouses(): void
@@ -784,6 +845,50 @@ class AccountingTest extends TestCase
         } finally {
             \Illuminate\Support\Carbon::setTestNow();
         }
+    }
+
+    public function test_party_statement_document_references_open_invoice_and_voucher_viewers(): void
+    {
+        $purchase = $this->purchase(100, 10);
+        $sale = $this->sale(20, 12);
+        $receipt = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-10-03',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 100,
+            'pay_method' => 'cash',
+        ]);
+        $payment = app(VoucherService::class)->create([
+            'type' => 'payment',
+            'date' => '2026-10-03',
+            'party_id' => $this->supplier->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 50,
+            'pay_method' => 'cash',
+        ]);
+
+        $clientStatement = $this->get(route('reports.show', [
+            'key' => 'party_statement',
+            'run' => 1,
+            'party_id' => $this->client->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))->assertOk();
+        $clientStatement
+            ->assertSee('data-open-document="invoice" data-document-id="'.$sale->id.'"', false)
+            ->assertSee('data-open-document="voucher" data-document-id="'.$receipt->id.'"', false);
+
+        $this->get(route('reports.show', [
+            'key' => 'party_statement',
+            'run' => 1,
+            'party_id' => $this->supplier->id,
+            'from' => '2026-10-01',
+            'to' => '2026-10-31',
+        ]))
+            ->assertOk()
+            ->assertSee('data-open-document="invoice" data-document-id="'.$purchase->id.'"', false)
+            ->assertSee('data-open-document="voucher" data-document-id="'.$payment->id.'"', false);
     }
 
     public function test_dashboard_monthly_report_cards_open_searchable_item_report_pages(): void
@@ -1426,6 +1531,13 @@ class AccountingTest extends TestCase
             ->assertSee($creator->name)
             ->assertSee('تاريخ الإضافة: '.$createdAt)
             ->assertSee('لم يتم تعديل السند');
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'voucher', $voucher->id)
+            ->assertSee('أضافها')
+            ->assertSee($creator->name)
+            ->assertSee('تاريخ الإضافة: '.$createdAt)
+            ->assertSee('تعديل السند')
+            ->assertSee(route('vouchers.index', ['type' => 'receipt', 'mode' => 'party', 'edit' => $voucher->id]).'#voucher-form', false);
 
         $editor = User::create([
             'name' => 'مستخدم عدّل السند',
@@ -1458,6 +1570,13 @@ class AccountingTest extends TestCase
             ->assertSee($editor->name)
             ->assertSee('تاريخ آخر تعديل: '.$editedAt)
             ->assertDontSee('لم يتم تعديل السند');
+        Livewire::test(DocumentViewer::class)
+            ->call('openDocument', 'voucher', $voucher->id)
+            ->assertSee('أضافها')
+            ->assertSee($creator->name)
+            ->assertSee('عدلها')
+            ->assertSee($editor->name)
+            ->assertSee('تاريخ آخر تعديل: '.$editedAt);
     }
 
     public function test_session_voucher_preview_supports_arrow_key_navigation(): void
@@ -1910,6 +2029,21 @@ class AccountingTest extends TestCase
 
         $this->assertDatabaseCount('invoices', 1);
         $this->assertCount(1, session('sess.sale'));
+    }
+
+    public function test_invoice_session_list_and_clear_button_are_reactive(): void
+    {
+        $invoice = $this->sale(10, 10);
+        $this->withSession(['sess.sale' => [$invoice->id]])
+            ->get('/invoices/new/sale')
+            ->assertOk()
+            ->assertSee('x-show="recent.length > 0"', false)
+            ->assertSee('مسح القائمة');
+
+        Livewire::test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('clearRecent');
+
+        $this->assertNull(session('sess.sale'));
     }
 
     public function test_invoice_http_flow_and_check_endpoint(): void

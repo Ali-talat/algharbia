@@ -34,7 +34,9 @@ class PartyLedger
                 $paid = (float) $i->paid_amount;
                 $ev[] = ['g' => $in ? 'in' : 'out', 'd' => $i->date->toDateString(), 'o' => 1, 'n' => $i->no,
                     't' => ($in ? 'تحصيل نقدي' : 'دفع نقدي').' عن '.Invoice::TYPES[$i->type]['one'].' '.$i->no,
-                    'sub' => $i->treasury ? ($in ? 'وارد :: ' : 'صادر :: ').$i->treasury->name : '', 'dr' => $in ? 0.0 : $paid, 'cr' => $in ? $paid : 0.0];
+                    'sub' => $i->treasury ? ($in ? 'وارد :: ' : 'صادر :: ').$i->treasury->name : '',
+                    'document_kind' => 'invoice', 'id' => $i->id,
+                    'dr' => $in ? 0.0 : $paid, 'cr' => $in ? $paid : 0.0];
             }
         }
         $vs = Voucher::with('treasury')->where('party_id', $p->id)->where('status', 'posted')
@@ -47,6 +49,8 @@ class PartyLedger
                 'sub' => $v->description ?: '',
                 'lines' => [],
                 'treasury' => $v->treasury?->name,
+                'document_kind' => 'voucher',
+                'id' => $v->id,
                 'dr' => $rc ? 0.0 : $amt, 'cr' => $rc ? $amt : 0.0];
         }
         usort($ev, fn ($a, $b) => [$a['d'], $a['o'], $a['n']] <=> [$b['d'], $b['o'], $b['n']]);

@@ -277,6 +277,10 @@ tr.isep td{padding:0;border:0;height:7px}tr.isep i{display:block;width:50%;margi
 .main .badge{padding:4px 10px;font-weight:700}
 .main form.card input[name="q"]{height:42px;min-width:260px;margin-left:8px;border:1px solid #d8e3de;border-radius:9px;background:#fbfcfb}
 .main form.card input[name="q"]:focus{border-color:#76bca8;outline:none;box-shadow:0 0 0 3px rgba(22,125,105,.10)}
+.main .party-search-form{display:flex;align-items:center;flex-wrap:wrap;gap:8px;overflow:visible}
+.main .party-search-form .party-list-search-wrap{flex:1 1 260px;min-width:0}
+.main .party-search-form input[name="q"]{width:100%;min-width:0;margin:0}
+.main .party-search-form select[name="balance"]{flex:0 1 220px;width:220px;min-width:160px;height:42px;border:1px solid #d8e3de;border-radius:9px;background:#fbfcfb}
 .invoice-search-form{display:grid;grid-template-columns:repeat(3,minmax(160px,1fr));align-items:end;gap:12px}
 .invoice-search-form>label{min-width:0}
 .invoice-search-form>input[name="q"]{grid-column:1/-1;width:100%;margin:0}
@@ -512,6 +516,7 @@ input[type="number"]::-webkit-inner-spin-button,input[type="number"]::-webkit-ou
 .party-statement-table .document-number{direction:ltr;text-align:right;font-family:Tahoma,sans-serif;font-weight:800}
 .statement-description{min-width:260px;white-space:normal!important}
 .statement-description b{display:block;font-size:13px}
+.statement-document-link{display:block;padding:0;border:0;background:transparent;color:var(--green-dark);font:inherit;font-weight:800;text-align:right;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .statement-description small{display:block;margin-top:3px;color:var(--mut);font-size:11px;white-space:normal}
 .party-statement-table .opening-row{background:#f8faf9}
 .party-statement-table .opening-row td{border-bottom:2px solid #dde7e2}
