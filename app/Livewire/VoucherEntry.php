@@ -271,7 +271,7 @@ class VoucherEntry extends Component
         $this->selectParty((int) $party->id);
         $this->showPartyModal = false;
         $this->newParty = ['name' => '', 'phone' => '', 'address' => ''];
-        $this->dispatch('toast', message: 'تمت إضافة الطرف واختياره.');
+        $this->dispatch('toast', message: 'تمت إضافة الطرف واختياره.', type: 'success');
     }
 
     public function store(VoucherService $service): void
@@ -321,10 +321,10 @@ class VoucherEntry extends Component
         $wasEditing = $this->editingVoucherId !== null;
         if (! $wasEditing) {
             session()->push('sess.voucher.'.$this->type, $voucher->id);
+            $this->resetForm();
         }
-        $this->resetForm();
-        $this->dispatch('toast', message: $wasEditing ? 'تم تعديل '.$voucher->title().' وترحيله.' : 'تم حفظ '.$voucher->title().' وترحيله.');
-        if ($this->kind === 'party') {
+        $this->dispatch('toast', message: $wasEditing ? 'تم تعديل السند.' : 'تم حفظ '.$voucher->title().' وترحيله.', type: 'success');
+        if (! $wasEditing && $this->kind === 'party') {
             $this->dispatch('focus-voucher-party');
         }
     }
@@ -387,7 +387,7 @@ class VoucherEntry extends Component
         try {
             $service->cancel($voucher, $reason);
         } catch (ValidationException $exception) {
-            $this->dispatch('toast', message: collect($exception->errors())->flatten()->first() ?? 'تعذر إلغاء السند.');
+            $this->dispatch('toast', message: collect($exception->errors())->flatten()->first() ?? 'تعذر إلغاء السند.', type: 'error');
         }
     }
 
@@ -397,9 +397,9 @@ class VoucherEntry extends Component
         $this->authorizeDocument('edit', $voucher->type);
         try {
             $service->setChequeStatus($voucher, $status);
-            $this->dispatch('toast', message: 'تم تحديث حالة الشيك.');
+            $this->dispatch('toast', message: 'تم تحديث حالة الشيك.', type: 'success');
         } catch (ValidationException $exception) {
-            $this->dispatch('toast', message: collect($exception->errors())->flatten()->first() ?? 'تعذر تحديث حالة الشيك.');
+            $this->dispatch('toast', message: collect($exception->errors())->flatten()->first() ?? 'تعذر تحديث حالة الشيك.', type: 'error');
         }
     }
 

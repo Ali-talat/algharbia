@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('content')
+@php($businessDate = \App\Services\BusinessDate::get())
 <div class="dashboard-header">
  <div>
   <p class="dashboard-eyebrow">نظرة عامة</p>
@@ -13,7 +14,7 @@
   <form class="dashboard-business-date" method="post" action="{{ route('dashboard.business-date') }}">
    @csrf
    <label for="dashboard-business-date">تاريخ الفواتير والسندات</label>
-   <x-date-input id="dashboard-business-date" name="business_date" :value="\App\Services\BusinessDate::get()" required />
+   <x-date-input id="dashboard-business-date" name="business_date" :value="$businessDate" required />
    <button type="submit" aria-label="حفظ تاريخ الفواتير والسندات" title="حفظ تاريخ المستندات"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h12l2 2v16H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/></svg></button>
   </form>
  </div>
@@ -52,7 +53,7 @@
      <tr>
       <td><span class="treasury-dot"></span>{{ $t->name }}</td>
       <td class="n treasury-balance">{{ number_format($t->bal,2) }} ج.م</td>
-      <td><a class="statement-link" href="{{ route('reports.show','treasury_statement') }}?run=1&treasury_id={{ $t->id }}&from={{ now()->startOfYear()->toDateString() }}&to={{ now()->toDateString() }}">كشف الحركة</a></td>
+      <td><a class="statement-link" href="{{ route('reports.show','treasury_statement') }}?run=1&treasury_id={{ $t->id }}&from={{ $businessDate }}&to={{ $businessDate }}">كشف الحركة</a></td>
      </tr>
     @endforeach
     </tbody>

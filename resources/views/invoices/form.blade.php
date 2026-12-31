@@ -140,7 +140,6 @@
 @endif
 <div class="card"><label>البيان / التفاصيل<textarea name="description" rows="3" placeholder="اكتب بيان الفاتورة أو أي تفاصيل إضافية">{{ old('description',$invoice->description ?? '') }}</textarea></label></div>
 
-<div class="flash" x-show="saveMessage" x-text="saveMessage" x-cloak></div>
 <button class="btn invoice-save-button invoice-save-button--{{ $side }}" :disabled="saving">{{ $edit ? 'حفظ التعديلات' : 'حفظ وترحيل' }}</button>
 </form>
 <div x-show="showPartyModal" x-cloak role="presentation" class="quick-party-backdrop">
@@ -155,7 +154,7 @@
                 <label>الهاتف<input name="phone" x-model="newParty.phone" maxlength="40"></label>
                 <label>العنوان<input name="address" x-model="newParty.address" maxlength="200"></label>
             </div>
-            <div class="flash" x-show="partyError" x-text="partyError" x-cloak></div>
+            <div class="err" x-show="partyError" x-text="partyError" x-cloak></div>
             <button class="btn" :disabled="partySaving" x-text="partySaving ? 'جارٍ الحفظ…' : 'حفظ واختيار الطرف'"></button>
         </form>
     </section>
@@ -573,17 +572,18 @@
 
         const result = await component.$call('store', payload);
         if (result.errors) {
-          alert(Object.values(result.errors).flat().join('\n'));
+          window.showAppNotification(Object.values(result.errors).flat().join('\n') || 'تعذر حفظ الفاتورة.', 'error');
           return;
         }
 
         this.recent = [...this.recent.filter(r => String(r.id) !== String(result.invoice.id)), result.invoice]
           .sort((a, b) => Number(a.no) - Number(b.no));
         this.saveMessage = result.message;
+        window.showAppNotification(this.saveMessage, 'success');
         this.resetAfterSave(f);
         queueMicrotask(() => document.querySelector('[name="party_search"]')?.focus());
       } catch (error) {
-        alert(error.message || 'تعذر حفظ الفاتورة. يرجى المحاولة مرة أخرى.');
+        window.showAppNotification(error.message || 'تعذر حفظ الفاتورة. يرجى المحاولة مرة أخرى.', 'error');
       } finally {
         this.saving = false;
       }

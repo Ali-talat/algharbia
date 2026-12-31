@@ -82,6 +82,19 @@ class AccountingTest extends TestCase
             ->assertSee('type="date" data-date-picker', false);
     }
 
+    public function test_dashboard_treasury_statement_uses_the_pinned_business_date_for_a_single_day(): void
+    {
+        $businessDate = '2026-12-15';
+
+        $this->withSession([\App\Services\BusinessDate::SESSION_KEY => $businessDate])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(
+                'treasury_id='.$this->main->id.'&from='.$businessDate.'&to='.$businessDate,
+                false
+            );
+    }
+
     public function test_invoice_party_field_uses_search_options_instead_of_datalist(): void
     {
         $this->get(route('invoices.create', 'purchase'))
@@ -1407,6 +1420,10 @@ class AccountingTest extends TestCase
 
     public function test_session_voucher_preview_has_edit_button_and_loads_edit_form(): void
     {
+        $this->get(route('vouchers.index', ['type' => 'receipt']))
+            ->assertOk()
+            ->assertSee('<h2>إضافة سند قبض لعميل أو مورد</h2>', false);
+
         $voucher = app(VoucherService::class)->create([
             'type' => 'receipt',
             'date' => '2026-12-04',
@@ -1453,7 +1470,85 @@ class AccountingTest extends TestCase
         ]))
             ->assertOk()
             ->assertSeeLivewire(VoucherEntry::class)
-            ->assertSee('حفظ التعديلات');
+            ->assertSee('حفظ التعديلات')
+            ->assertSee('<h2>تعديل سند قبض لعميل أو مورد</h2>', false);
+    }
+
+    public function test_saving_voucher_edits_keeps_the_edit_form_open_and_confirms_the_update(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 250,
+            'pay_method' => 'cash',
+            'description' => 'سند للتعديل',
+        ]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('editVoucher', $voucher->id)
+            ->set('amount', '300')
+            ->call('store')
+            ->assertHasNoErrors()
+            ->assertSet('editingVoucherId', $voucher->id)
+            ->assertSet('amount', '300')
+            ->assertSee('حفظ التعديلات')
+            ->assertDispatched('toast', message: 'تم تعديل السند.', type: 'success')
+            ->assertNotDispatched('focus-voucher-party');
+
+        $this->assertSame(300.0, (float) $voucher->fresh()->amount);
+        $this->get(route('vouchers.index', ['type' => 'receipt']))
+            ->assertOk()
+            ->assertSee('id="app-notification"', false)
+            ->assertSee("window.addEventListener('toast'", false);
+    }
+
+    public function test_session_success_uses_the_central_notification_without_a_duplicate_flash(): void
+    {
+        $this->withSession(['ok' => 'تمت العملية بنجاح.'])
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('data-notification-type="success"', false)
+            ->assertSee('تمت العملية بنجاح.')
+            ->assertDontSee('<div class="flash">تمت العملية بنجاح.</div>', false);
+    }
+
+    public function test_invoice_save_message_uses_the_central_notification(): void
+    {
+        $this->get(route('invoices.create', 'purchase'))
+            ->assertOk()
+            ->assertSee("window.showAppNotification(this.saveMessage, 'success')", false)
+            ->assertDontSee('x-show="saveMessage"', false);
+    }
+
+    public function test_livewire_voucher_validation_toast_has_an_explicit_error_type(): void
+    {
+        $voucher = app(VoucherService::class)->create([
+            'type' => 'receipt',
+            'date' => '2026-12-04',
+            'party_id' => $this->client->id,
+            'treasury_id' => $this->main->id,
+            'amount' => 250,
+            'pay_method' => 'cash',
+        ]);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->call('setChequeStatus', $voucher->id, 'invalid')
+            ->assertDispatched('toast', message: 'لا يمكن تغيير حالة هذا المستند.', type: 'error');
+    }
+
+    public function test_voucher_form_heading_matches_receipt_and_payment_kinds(): void
+    {
+        Livewire::test(VoucherEntry::class, ['type' => 'receipt', 'mode' => 'party'])
+            ->assertSee('<h2>إضافة سند قبض لعميل أو مورد</h2>', false)
+            ->call('setKind', 'expense')
+            ->assertSee('<h2>إضافة سند قبض مصروف</h2>', false);
+
+        Livewire::test(VoucherEntry::class, ['type' => 'payment', 'mode' => 'party'])
+            ->assertSee('<h2>إضافة سند صرف لعميل أو مورد</h2>', false)
+            ->call('setKind', 'expense')
+            ->assertSee('<h2>إضافة سند صرف مصروف</h2>', false);
     }
 
     public function test_editing_voucher_prompts_before_changing_party(): void

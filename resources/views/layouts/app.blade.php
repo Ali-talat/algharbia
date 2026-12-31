@@ -194,7 +194,13 @@
             </div>
         </details>
     </header>
-    @if(session('ok'))<div class="flash">{{ session('ok') }}</div>@endif
+    <div id="app-notification" class="app-notification"
+        data-notification-type="{{ session('ok') ? 'success' : '' }}"
+        role="status" aria-live="polite" @if(!session('ok')) hidden @endif>
+        <span class="app-notification-icon" aria-hidden="true"></span>
+        <span class="app-notification-message" data-notification-message>{{ session('ok') }}</span>
+        <button type="button" class="app-notification-close" data-notification-close aria-label="إغلاق الإشعار">×</button>
+    </div>
     @if($errors->any())<div class="err">@foreach($errors->all() as $e)<div>{{ $e }}</div>@endforeach</div>@endif
     @livewire('document-viewer')
     @yield('content')
@@ -203,6 +209,42 @@
 @stack("scripts")
 @livewireScripts
 <script>
+(() => {
+    const notification = document.getElementById('app-notification');
+    if (!notification) return;
+
+    const messageElement = notification.querySelector('[data-notification-message]');
+    const closeButton = notification.querySelector('[data-notification-close]');
+    if (!messageElement || !closeButton) return;
+
+    let hideTimeout;
+    const hideNotification = () => {
+        window.clearTimeout(hideTimeout);
+        notification.hidden = true;
+    };
+    const showNotification = (message, type) => {
+        if (typeof message !== 'string' || !message.trim() || !['success', 'error'].includes(type)) return;
+
+        messageElement.textContent = message;
+        notification.dataset.notificationType = type;
+        notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
+        notification.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
+        notification.hidden = false;
+        window.clearTimeout(hideTimeout);
+        hideTimeout = window.setTimeout(hideNotification, 5000);
+    };
+
+    closeButton.addEventListener('click', hideNotification);
+    window.showAppNotification = showNotification;
+    window.addEventListener('toast', event => {
+        const detail = event.detail || {};
+        showNotification(detail.message, detail.type);
+    });
+
+    const initialMessage = messageElement.textContent.trim();
+    if (initialMessage) showNotification(initialMessage, notification.dataset.notificationType);
+})();
+
 (() => {
     const formatIsoDate = iso => {
         const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');

@@ -2,6 +2,9 @@
     x-on:focus-voucher-party.window="$nextTick(() => $el.querySelector('[data-voucher-party-search]')?.focus())"
     x-on:voucher-date-reset.window="$nextTick(() => window.syncDateFields?.($el))">
     @if(!$showAll)
+    <div class="top">
+        <h2>{{ $editingVoucherId ? 'تعديل' : 'إضافة' }} سند {{ $type === 'receipt' ? 'قبض' : 'صرف' }} {{ $kind === 'party' ? 'لعميل أو مورد' : 'مصروف' }}</h2>
+    </div>
     <form wire:submit="store" class="card voucher-entry-card" id="voucher-form">
         <div class="voucher-form-toolbar">
             <div class="voucher-kind-tabs" role="tablist" aria-label="نوع السند">
