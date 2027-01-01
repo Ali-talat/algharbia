@@ -2,9 +2,12 @@
 @section('title', 'الأدوار والصلاحيات')
 @section('content')
 @php
+    $canManageRoles = auth()->user()->isSiteCreator()
+        || auth()->user()->hasRole(\App\Services\PermissionCatalog::OWNER);
     $resourceLabels = [
         'activity_logs' => 'سجل العمليات',
         'dashboard' => 'لوحة التحكم',
+        'database' => 'قاعدة البيانات',
         'edits' => 'التعديلات',
         'parties' => 'العملاء والموردون',
         'payments' => 'سندات الصرف',
@@ -50,6 +53,7 @@
     </nav>
 
     <section class="permission-create-grid" id="permission-create">
+        @if($canManageRoles)
         @can('roles.create')
         <form class="permission-panel role-create-form" method="post" action="{{ route('permissions.roles.store') }}">
             @csrf
@@ -87,6 +91,7 @@
             <button class="btn role-create-button" type="submit"><span aria-hidden="true">+</span> إنشاء الدور</button>
         </form>
         @endcan
+        @endif
 
         @can('permissions.create')
         <form class="permission-panel permission-create-form" method="post" action="{{ route('permissions.store') }}">
@@ -123,7 +128,7 @@
                             <code>{{ $role->name }}</code>
                         </div>
                         <span class="permission-role-status {{ $protectedRole ? 'is-protected' : '' }}">
-                            {{ $protectedRole ? 'دور أساسي محمي' : 'دور مخصص' }}
+                            {{ $protectedRole ? 'دور أساسي' : 'دور مخصص' }}
                         </span>
                     </header>
 
@@ -143,13 +148,13 @@
                         @endif
                     </details>
 
-                    @unless($protectedRole)
+                    @if($canManageRoles)
                         @can('roles.edit')
                         <form class="permission-role-edit" method="post" action="{{ route('permissions.roles.update', $role) }}">
                             @csrf
                             @method('PUT')
                             <label class="permission-field">اسم الدور
-                                <input name="name" value="{{ $role->name }}" maxlength="100" required>
+                                <input name="name" value="{{ $role->name }}" maxlength="100" required @readonly($protectedRole)>
                             </label>
                             <h5>تعديل الصلاحيات</h5>
                             <div class="permission-group-list">
@@ -175,6 +180,7 @@
                             <button class="btn sm" type="submit">حفظ التعديلات</button>
                         </form>
                         @endcan
+                        @if(!$protectedRole)
                         @can('roles.delete')
                         <form class="permission-role-delete" method="post" action="{{ route('permissions.roles.destroy', $role) }}" onsubmit="return confirm('حذف هذا الدور؟')">
                             @csrf
@@ -182,7 +188,8 @@
                             <button class="btn danger sm" type="submit">حذف الدور</button>
                         </form>
                         @endcan
-                    @endunless
+                        @endif
+                    @endif
                 </article>
             @empty
                 <p class="permission-empty">لا توجد أدوار مسجلة.</p>

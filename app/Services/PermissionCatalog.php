@@ -18,6 +18,7 @@ final class PermissionCatalog
     {
         $permissions = [
             'dashboard.view' => 'عرض لوحة التحكم',
+            'database.backup' => 'تنزيل نسخة احتياطية من قاعدة البيانات',
             'edits.view' => 'عرض التعديلات',
             'activity_logs.view' => 'عرض سجل العمليات',
             'reports.view' => 'عرض التقارير',
@@ -61,7 +62,7 @@ final class PermissionCatalog
     {
         $all = self::all();
         $management = array_filter($all, static fn (string $permission): bool => preg_match('/^(users|roles|permissions)\./', $permission) === 1);
-        $operational = array_values(array_diff($all, $management));
+        $operational = array_values(array_diff($all, array_merge($management, ['database.backup'])));
         $owner = $all;
         $editable = ['parties', 'products', 'warehouses', 'treasuries', 'sales', 'purchases', 'receipts', 'payments'];
         $readable = ['parties', 'products', 'warehouses', 'treasuries', 'sales', 'purchases', 'receipts', 'payments', 'transfers'];

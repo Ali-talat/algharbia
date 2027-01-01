@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DatabaseBackupController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\MasterController;
 use App\Http\Controllers\PermissionController;
@@ -20,6 +21,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/account', [AccountController::class, 'update'])->name('account.update');
     Route::get('/', DashboardController::class)->middleware('permission:dashboard.view')->name('dashboard');
     Route::post('/dashboard/business-date', [DashboardController::class, 'setBusinessDate'])->middleware('permission:dashboard.view')->name('dashboard.business-date');
+    Route::get('/dashboard/database-backup', [DatabaseBackupController::class, 'download'])->middleware('permission:database.backup')->name('dashboard.database-backup');
     Route::get('/search-document', [DashboardController::class, 'searchDocument'])->name('search.document');
     Route::get('/search-party', [DashboardController::class, 'searchParty'])->middleware('permission:parties.view')->name('search.party');
     Route::get('/search-party/suggestions', [DashboardController::class, 'partySuggestions'])->middleware('permission:parties.view')->name('search.party.suggestions');

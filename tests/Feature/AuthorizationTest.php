@@ -146,6 +146,24 @@ class AuthorizationTest extends TestCase
         $this->assertTrue($assignedUser->can('inventory.audit'));
     }
 
+    public function test_database_backup_is_visible_only_to_authorized_roles(): void
+    {
+        $this->actingAs($this->owner)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('dashboard.database-backup'), false)
+            ->assertSee('نسخة احتياطية');
+
+        $this->actingAs($this->reader)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertDontSee(route('dashboard.database-backup'), false);
+
+        $this->actingAs($this->reader)
+            ->get(route('dashboard.database-backup'))
+            ->assertForbidden();
+    }
+
     public function test_user_menu_links_to_the_current_account_and_logs_out(): void
     {
         $this->actingAs($this->reader)

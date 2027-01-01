@@ -11,9 +11,9 @@ use Spatie\Permission\PermissionRegistrar;
 
 class PermissionController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $actor = auth()->user();
+        $actor = $request->user();
         abort_unless($actor->can('permissions.view'), 403);
 
         $permissions = Permission::orderBy('name')->get();
@@ -37,6 +37,7 @@ class PermissionController extends Controller
 
     public function storeRole(Request $request)
     {
+        $this->authorizeRoleManagement($request);
         abort_unless($request->user()->can('roles.create'), 403);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->where('guard_name', 'web')],
@@ -54,14 +55,17 @@ class PermissionController extends Controller
 
     public function updateRole(Request $request, Role $role)
     {
+        $this->authorizeRoleManagement($request);
         abort_unless($request->user()->can('roles.edit'), 403);
         $this->hideSiteCreatorRole($request, $role);
-        abort_if(in_array($role->name, PermissionCatalog::systemRoles(), true), 403, 'الأدوار الأساسية محمية.');
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100', Rule::unique('roles', 'name')->where('guard_name', 'web')->ignore($role->id)],
             'permissions' => 'sometimes|array',
             'permissions.*' => 'string|exists:permissions,name',
         ]);
+        if (in_array($role->name, PermissionCatalog::systemRoles(), true)) {
+            abort_unless($data['name'] === $role->name, 403, 'لا يمكن تغيير اسم الدور الأساسي.');
+        }
         $this->authorizePermissionSet($request, $data['permissions'] ?? []);
 
         $role->name = $data['name'];
@@ -74,6 +78,7 @@ class PermissionController extends Controller
 
     public function destroyRole(Request $request, Role $role)
     {
+        $this->authorizeRoleManagement($request);
         abort_unless($request->user()->can('roles.delete'), 403);
         $this->hideSiteCreatorRole($request, $role);
         abort_if(in_array($role->name, PermissionCatalog::systemRoles(), true), 403, 'الأدوار الأساسية محمية.');
@@ -133,6 +138,16 @@ class PermissionController extends Controller
     private function clearPermissionCache(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    private function authorizeRoleManagement(Request $request): void
+    {
+        $actor = $request->user();
+        abort_unless(
+            $actor->isSiteCreator() || $actor->hasRole(PermissionCatalog::OWNER),
+            403,
+            'إدارة الأدوار والصلاحيات متاحة لمنشئ الموقع والمالك فقط.'
+        );
     }
 
     private function hideSiteCreatorRole(Request $request, Role $role): void

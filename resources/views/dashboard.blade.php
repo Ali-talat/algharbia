@@ -11,6 +11,12 @@
    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2"></rect><path d="M7.5 3v4M16.5 3v4M3.5 9.5h17M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01"></path></svg>
    <span title="تاريخ اليوم">{{ now()->format('d/m/Y') }}</span>
   </div>
+  @can('database.backup')
+  <a class="dashboard-backup-button" href="{{ route('dashboard.database-backup') }}" title="تنزيل نسخة احتياطية من قاعدة البيانات">
+   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5"></path><path d="M5 20h14"></path></svg>
+   <span>نسخة احتياطية</span>
+  </a>
+  @endcan
   <form class="dashboard-business-date" method="post" action="{{ route('dashboard.business-date') }}">
    @csrf
    <label for="dashboard-business-date">تاريخ الفواتير والسندات</label>
