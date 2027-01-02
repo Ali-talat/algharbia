@@ -131,7 +131,7 @@ class InvoiceController extends Controller
 
     private function payload(Request $r): array
     {
-        return $r->except(['_token', '_method']);
+        return $r->except(['_token', '_method', '_internal', 'linked_invoice_id']);
     }
 
     private function invoiceDateRange(Request $request, bool $unpriced): array

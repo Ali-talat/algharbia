@@ -89,6 +89,7 @@ class InvoiceService
     public function warnings(array $d, ?Invoice $editing = null): array
     {
         $d = $this->normalize($d);
+        $this->assertNonNegativeAmounts($d);
         $w = [];
         $lines = $d['lines'];
         if (! in_array($d['type'], ['pdebit', 'scredit'], true)) {
@@ -168,6 +169,7 @@ class InvoiceService
 
     private function validate(array $d, ?Invoice $editing = null): void
     {
+        $this->assertNonNegativeAmounts($d);
         $err = [];
         if (! isset(Invoice::TYPES[$d['type'] ?? ''])) {
             $err['type'] = 'نوع المستند غير صحيح.';
@@ -198,7 +200,7 @@ class InvoiceService
             }
             $sub = collect($d['lines'])->sum(fn ($l) => $l['qty'] * $l['price'] - $l['discount']);
             if ($d['discount'] < 0 || $d['discount'] > $sub + 0.005) {
-                $err['discount'] = 'خصم الفاتورة أكبر من إجمالي الأصناف.';
+                $err['discount'] = 'خصم الفاتورة لا يمكن أن يكون سالبًا أو أكبر من إجمالي الأصناف.';
             }
             if (! empty($d['warehouse_id']) && $this->isTrade($d['warehouse_id'])) {
                 $linkedTradeSale = $linkedSaleWarehouseLocked
@@ -214,6 +216,7 @@ class InvoiceService
                     $err['sale.party_id'] = 'اختر العميل في قسم فاتورة البيع للنشاط التجاري.';
                 }
             }
+
         }
         $total = $this->sumOf($d);
         $pt = $d['payment_type'];
@@ -228,6 +231,39 @@ class InvoiceService
         }
         if ($err) {
             throw ValidationException::withMessages($err);
+        }
+    }
+
+    private function assertNonNegativeAmounts(array $data): void
+    {
+        $errors = [];
+        if ((float) ($data['discount'] ?? 0) < 0) {
+            $errors['discount'] = 'خصم الفاتورة لا يمكن أن يكون سالبًا.';
+        }
+
+        foreach ($data['lines'] ?? [] as $index => $line) {
+            if ((float) ($line['price'] ?? 0) < 0) {
+                $errors["lines.{$index}.price"] = 'السعر لا يمكن أن يكون سالبًا.';
+            }
+            if ((float) ($line['discount'] ?? 0) < 0) {
+                $errors["lines.{$index}.discount"] = 'خصم الصنف لا يمكن أن يكون سالبًا.';
+            }
+        }
+
+        if (isset($data['sale']['discount']) && (float) $data['sale']['discount'] < 0) {
+            $errors['sale.discount'] = 'خصم فاتورة البيع لا يمكن أن يكون سالبًا.';
+        }
+        foreach ($data['sale']['lines'] ?? [] as $index => $line) {
+            if ((float) ($line['price'] ?? 0) < 0) {
+                $errors["sale.lines.{$index}.price"] = 'سعر الصنف في فاتورة البيع لا يمكن أن يكون سالبًا.';
+            }
+            if ((float) ($line['discount'] ?? 0) < 0) {
+                $errors["sale.lines.{$index}.discount"] = 'خصم الصنف في فاتورة البيع لا يمكن أن يكون سالبًا.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
         }
     }
 

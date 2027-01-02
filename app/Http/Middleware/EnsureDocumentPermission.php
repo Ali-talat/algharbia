@@ -21,8 +21,8 @@ class EnsureDocumentPermission
         abort_if($resource === null, 404);
 
         if ($action === 'write') {
-            $editingId = filter_var($request->input('editing'), FILTER_VALIDATE_INT);
-            $action = $editingId ? 'edit' : 'create';
+            $editing = $request->route()->getName() === 'invoices.check' && $request->filled('editing');
+            $action = $editing ? 'edit' : 'create';
         }
 
         abort_unless($request->user()?->can("{$resource}.{$action}"), 403, 'ليس لديك صلاحية لتنفيذ هذا الإجراء.');
@@ -32,14 +32,26 @@ class EnsureDocumentPermission
 
     private function invoiceResource(Request $request): ?string
     {
-        $type = $request->route('type');
-        if (! $type && $request->route('invoice')) {
-            $invoice = $request->route('invoice');
+        $invoice = $request->route('invoice');
+        if ($invoice) {
             $type = $invoice instanceof Invoice
                 ? $invoice->type
                 : Invoice::whereKey($invoice)->value('type');
+        } elseif (in_array($request->route()->getName(), ['invoices.store', 'invoices.check'], true)) {
+            if ($request->route()->getName() === 'invoices.check' && $request->filled('editing')) {
+                $editingId = filter_var($request->input('editing'), FILTER_VALIDATE_INT);
+                abort_unless($editingId && $editingId > 0, 404);
+                $type = Invoice::whereKey($editingId)->value('type');
+                abort_if($type === null, 404);
+            } else {
+                $type = $request->input('type');
+            }
+        } else {
+            $type = $request->route('type');
+            if (! $type && $request->route('side')) {
+                $type = $request->route('side') === 'purchases' ? 'purchase' : 'sale';
+            }
         }
-        $type ??= $request->route('side') === 'purchases' ? 'purchase' : 'sale';
 
         return match ($type) {
             'purchase', 'preturn', 'pdebit' => 'purchases',

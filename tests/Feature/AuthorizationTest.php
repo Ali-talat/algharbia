@@ -321,6 +321,59 @@ class AuthorizationTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_invoice_write_permissions_use_submitted_type_and_original_type_when_editing(): void
+    {
+        $role = Role::create(['name' => 'Sales Creator Purchase Editor', 'guard_name' => 'web']);
+        $role->givePermissionTo(['sales.create', 'purchases.edit']);
+        $actor = $this->makeUser('sales-purchase-editor@example.test', $role->name);
+
+        $invoice = $this->actingAs($this->owner)->createSale();
+
+        $this->actingAs($actor)
+            ->post(route('invoices.store'), ['type' => 'purchase'])
+            ->assertForbidden();
+
+        $this->post(route('invoices.check'), ['type' => 'purchase'])
+            ->assertForbidden();
+
+        $this->post(route('invoices.check'), [
+            'type' => 'purchase',
+            'editing' => $invoice->id,
+        ])->assertForbidden();
+
+        $this->put(route('invoices.update', $invoice), [
+            'type' => 'purchase',
+        ])->assertForbidden();
+    }
+
+    public function test_login_endpoint_is_throttled_after_five_attempts(): void
+    {
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/login', [
+                'email' => 'unknown@example.test',
+                'password' => 'incorrect-password',
+            ])->assertRedirect();
+        }
+
+        $this->post('/login', [
+            'email' => 'unknown@example.test',
+            'password' => 'incorrect-password',
+        ])->assertTooManyRequests();
+    }
+
+    public function test_livewire_store_cannot_use_edit_permission_to_create_an_invoice(): void
+    {
+        $role = Role::create(['name' => 'Sales Editor Only', 'guard_name' => 'web']);
+        $role->givePermissionTo('sales.edit');
+        $actor = $this->makeUser('sales-editor-only@example.test', $role->name);
+        $invoice = $this->actingAs($this->owner)->createSale();
+
+        Livewire::actingAs($actor)
+            ->test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('store', ['type' => 'sale', 'editing' => $invoice->id])
+            ->assertForbidden();
+    }
+
     public function test_logout_clears_user_scoped_sticky_treasury_session_state(): void
     {
         $sessionKey = 'voucher_sticky_treasury_user_'.$this->owner->id;

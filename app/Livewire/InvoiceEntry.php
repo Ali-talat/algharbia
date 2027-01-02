@@ -23,21 +23,21 @@ class InvoiceEntry extends Component
 
     public function check(array $data, InvoiceService $service): array
     {
+        $data = $this->userInvoiceData($data);
         $this->ensureInvoiceType($data);
-        $editingId = filter_var($data['editing'] ?? null, FILTER_VALIDATE_INT);
-        $this->authorizeInvoice($editingId ? 'edit' : 'create');
-        $editing = $editingId
-            ? Invoice::with('lines')->where('type', $this->type)->find($editingId)
-            : null;
+        $editing = $this->editingInvoice($data);
+        $this->authorizeInvoice($editing ? 'edit' : 'create', $editing?->type);
+        abort_if($editing && $editing->type !== $this->type, 404);
 
         return $service->warnings($data, $editing);
     }
 
     public function store(array $data, InvoiceService $service): array
     {
+        $data = $this->userInvoiceData($data);
         $this->ensureInvoiceType($data);
-        $editingId = filter_var($data['editing'] ?? null, FILTER_VALIDATE_INT);
-        $this->authorizeInvoice($editingId ? 'edit' : 'create');
+        $this->authorizeInvoice('create');
+        abort_if(isset($data['editing']) && $data['editing'] !== '', 422);
 
         try {
             $invoice = $service->create($data);
@@ -141,6 +141,25 @@ class InvoiceEntry extends Component
     private function ensureInvoiceType(array $data): void
     {
         abort_unless(($data['type'] ?? null) === $this->type, 422);
+    }
+
+    private function editingInvoice(array $data): ?Invoice
+    {
+        if (! isset($data['editing']) || $data['editing'] === '') {
+            return null;
+        }
+
+        $editingId = filter_var($data['editing'], FILTER_VALIDATE_INT);
+        abort_unless($editingId && $editingId > 0, 404);
+
+        return Invoice::with('lines')->findOrFail($editingId);
+    }
+
+    private function userInvoiceData(array $data): array
+    {
+        unset($data['_internal'], $data['linked_invoice_id']);
+
+        return $data;
     }
 
     private function authorizeInvoice(string $action, ?string $type = null): void

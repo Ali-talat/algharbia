@@ -296,6 +296,66 @@ class AccountingTest extends TestCase
         $this->assertEquals(0, $this->purchase(5, 0)->total());
     }
 
+    public function test_negative_prices_and_discounts_are_rejected(): void
+    {
+        $base = [
+            'type' => 'purchase',
+            'date' => '2026-10-01',
+            'party_id' => $this->supplier->id,
+            'warehouse_id' => $this->raw->id,
+            'lines' => [$this->line(5, 10)],
+        ];
+        $cases = [
+            [['lines' => [['item_id' => $this->corn->id, 'qty' => 5, 'price' => -1, 'discount' => 0]]], 'lines.0.price'],
+            [['lines' => [['item_id' => $this->corn->id, 'qty' => 5, 'price' => 10, 'discount' => -1]]], 'lines.0.discount'],
+            [['discount' => -1], 'discount'],
+        ];
+
+        foreach ($cases as [$overrides, $errorKey]) {
+            try {
+                $this->inv()->create(array_replace($base, $overrides));
+                $this->fail("Expected {$errorKey} to be rejected.");
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey($errorKey, $exception->errors());
+            }
+        }
+    }
+
+    public function test_controller_and_livewire_ignore_client_internal_invoice_fields(): void
+    {
+        $actor = auth()->user();
+        $purchase = $this->purchase(5, 10);
+        $common = [
+            'type' => 'sale',
+            'date' => '2026-10-02',
+            'party_id' => $this->client->id,
+            'warehouse_id' => $this->trade->id,
+            'payment_type' => 'credit',
+            'lines' => [$this->line(1, 10)],
+            'discount' => 0,
+            '_internal' => true,
+            'linked_invoice_id' => $purchase->id,
+        ];
+
+        $this->from(route('invoices.create', 'sale'))
+            ->post(route('invoices.store'), $common)
+            ->assertSessionHasErrors('warehouse_id');
+
+        $this->actingAs($actor)
+            ->post(route('invoices.store'), array_replace($common, ['warehouse_id' => $this->raw->id]))
+            ->assertRedirect();
+        $controllerInvoice = Invoice::where('type', 'sale')->latest('id')->firstOrFail();
+        $this->assertNull($controllerInvoice->linked_invoice_id);
+
+        $livewire = Livewire::actingAs($actor)
+            ->test(InvoiceEntry::class, ['type' => 'sale'])
+            ->call('store', $common)
+            ->assertReturned(['errors' => ['warehouse_id' => ['لا يُباع مباشرة من مخزن النشاط التجاري؛ يتم البيع من داخل فاتورة الشراء.']]]);
+        $livewire->call('store', array_replace($common, ['warehouse_id' => $this->raw->id]));
+        $livewireInvoice = Invoice::where('type', 'sale')->latest('id')->firstOrFail();
+        $this->assertNull($livewireInvoice->linked_invoice_id);
+    }
+
     public function test_discount_larger_than_total_rejected(): void
     {
         $this->expectException(ValidationException::class);
